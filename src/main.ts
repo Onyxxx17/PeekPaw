@@ -231,7 +231,10 @@ async function loadSettingsAndSticker(): Promise<void> {
   const [{ pets, activeId }, settings] = await Promise.all([invoke<Pets>("list_pets"), invoke<Settings>("get_settings")]);
   speed = settings.speed;
   visible = settings.visible;
-  if (!activeId) return; // no pets yet: nothing on screen until one is added in settings
+  if (!activeId) {
+    sticker = null; // no pets yet (or the last one was removed): nothing on screen
+    return;
+  }
   photoFacing = pets.find((p) => p.id === activeId)?.flipped ? -1 : 1;
   const path = await join(await appDataDir(), "pets", activeId, "cutout.png");
   const img = new Image();
@@ -268,7 +271,9 @@ async function init() {
     visible = payload;
     if (visible && !wasVisible) start();
   });
-  await listen<string>("active-pet-changed", () => loadSettingsAndSticker());
+  // Pet switched, renamed, flipped or removed; or size/speed changed in settings.
+  await listen("pets-changed", () => loadSettingsAndSticker());
+  await listen("settings-changed", () => loadSettingsAndSticker());
 
   await listen<boolean>("idle-changed", ({ payload: idle }) => {
     const now = performance.now();

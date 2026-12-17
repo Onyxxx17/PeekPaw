@@ -85,6 +85,12 @@ impl Store {
         self.save_pets()
     }
 
+    pub fn set_pet_flipped(&mut self, id: &str, flipped: bool) -> Result<(), String> {
+        let pet = self.pets.pets.iter_mut().find(|p| p.id == id).ok_or("unknown pet")?;
+        pet.flipped = flipped;
+        self.save_pets()
+    }
+
     pub fn remove_pet(&mut self, id: &str) -> Result<(), String> {
         self.pets.pets.retain(|p| p.id != id);
         if self.pets.active_id.as_deref() == Some(id) {
@@ -159,6 +165,7 @@ mod tests {
         store.pets.pets.push(Pet { id: "b".into(), name: "Tofu".into(), created_at: 2, flipped: true });
         store.set_active_pet("a").unwrap();
         store.rename_pet("b", "  Tofu Jr ").unwrap();
+        store.set_pet_flipped("b", false).unwrap();
         store.remove_pet("a").unwrap();
 
         let again = Store::open(dir);
@@ -166,7 +173,7 @@ mod tests {
         assert!(again.settings.sounds);
         assert_eq!(again.pets.pets.len(), 1);
         assert_eq!(again.pets.pets[0].name, "Tofu Jr");
-        assert!(again.pets.pets[0].flipped);
+        assert!(!again.pets.pets[0].flipped);
         assert_eq!(again.pets.active_id.as_deref(), Some("b"), "removing the active pet activates the next one");
     }
 

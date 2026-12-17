@@ -42,8 +42,7 @@ pub fn menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
     let pet_refs: Vec<&dyn IsMenuItem<Wry>> = pet_items.iter().map(|i| i as &dyn IsMenuItem<Wry>).collect();
     let pets = Submenu::with_items(app, "Pets", !pet_items.is_empty(), &pet_refs)?;
 
-    // shortcut: disabled until the settings window exists (PLAN step 10)
-    let settings = MenuItem::with_id(app, "settings", "Settings…", false, Some("Cmd+,"))?;
+    let settings = MenuItem::with_id(app, "settings", "Settings…", true, Some("Cmd+,"))?;
     let quit = MenuItem::with_id(app, "quit", "Quit Peekpaw", true, Some("Cmd+Q"))?;
     Menu::with_items(app, &[&toggle, &pets, &PredefinedMenuItem::separator(app)?, &settings, &quit])
 }
@@ -52,6 +51,7 @@ pub fn menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
 pub fn on_menu_event(app: &AppHandle, event: MenuEvent) {
     match event.id().as_ref() {
         "toggle" => crate::toggle_visible(app),
+        "settings" => crate::open_settings(app),
         "quit" => app.exit(0),
         id => {
             if let Some(pet_id) = id.strip_prefix("pet:") {

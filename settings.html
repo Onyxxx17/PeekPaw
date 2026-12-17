@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="stylesheet" href="/src/settings.css" />
+    <title>Peekpaw</title>
+    <script type="module" src="/src/settings.ts" defer></script>
+  </head>
+  <body>
+    <h1>Peekpaw</h1>
+
+    <section class="sheet" aria-label="Your pets">
+      <ul class="stickers" id="stickers"></ul>
+    </section>
+    <p class="message" id="message" role="alert"></p>
+
+    <form class="controls" id="controls">
+      <label for="size">Size</label>
+      <div class="range">
+        <input type="range" id="size" name="size" min="60" max="240" step="10" />
+        <output for="size" id="size-value"></output>
+      </div>
+
+      <label for="speed">Speed</label>
+      <div class="range">
+        <span class="end" aria-hidden="true">Slow</span>
+        <input type="range" id="speed" name="speed" min="20" max="100" step="5" />
+        <span class="end" aria-hidden="true">Fast</span>
+      </div>
+
+      <label for="napSeconds">Nap after</label>
+      <select id="napSeconds" name="napSeconds">
+        <option value="60">1 minute idle</option>
+        <option value="120">2 minutes idle</option>
+        <option value="300">5 minutes idle</option>
+        <option value="600">10 minutes idle</option>
+        <option value="1800">30 minutes idle</option>
+      </select>
+
+      <label for="sounds">Sounds</label>
+      <input type="checkbox" role="switch" id="sounds" name="sounds" />
+
+      <label for="hotkey">Hide with <kbd>⌥⌘P</kbd></label>
+      <input type="checkbox" role="switch" id="hotkey" name="hotkey" />
+
+      <label for="launchAtLogin">Open at login</label>
+      <input type="checkbox" role="switch" id="launchAtLogin" name="launchAtLogin" />
+    </form>
+
+    <dialog id="confirm-remove">
+      <form method="dialog">
+        <p><strong id="confirm-title"></strong></p>
+        <p>This deletes the sticker.</p>
+        <div class="buttons">
+          <button value="cancel" autofocus>Cancel</button>
+          <button value="remove" class="danger">Remove</button>
+        </div>
+      </form>
+    </dialog>
+  </body>
+</html>

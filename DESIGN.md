@@ -28,7 +28,7 @@ Light/dark follows the macOS appearance.
 - **System UI (SF Pro)** for every control and label, so the window still feels like a Mac app.
 - Scale: 13 px body, 15 px pet names, 22 px window title. Sentence case everywhere.
 
-### Settings window (~560 × 440, not resizable)
+### Settings window (560 × 520, not resizable)
 
 ```
 ┌──────────────────────────────────────────────────────┐
@@ -153,14 +153,18 @@ Output: `{"ok":true,"animal":0.9,"facing":"left","labels":[["dog",0.9]]}` or `{"
 ### Commands (frontend → Rust)
 | Command | Does |
 |---|---|
-| `add_pet(path) → Pet \| Error` | runs sidecar, stores result, makes it active |
+| `add_pet(path) → Pet \| Error` | runs sidecar, stores result, makes it active (dropped files) |
+| `add_pet_bytes(raw body) → Pet \| Error` | same, for a photo picked with the file chooser, which gives bytes, not a path |
 | `list_pets() → Pet[]` | |
-| `rename_pet(id, name)` / `remove_pet(id)` | |
+| `rename_pet(id, name)` / `set_pet_flipped(id, flipped)` / `remove_pet(id)` | |
+| `show_pet_menu()` | pops the pet menu at the cursor (right-click on the pet) |
 | `set_active_pet(id)` | |
 | `get_settings() / set_settings(settings)` | set replaces the whole object; the frontend holds the full settings |
 
 ### Events (Rust → frontend)
-`idle-changed(bool)` (plus `is_napping()` for an overlay that loads mid-nap), `visibility-changed(bool)`, `active-pet-changed(Pet)`, `settings-changed(Settings)`.
+`idle-changed(bool)` (plus `is_napping()` for an overlay that loads mid-nap), `visibility-changed(bool)`, `pets-changed` (add, switch, rename, flip, remove; listeners re-read with `list_pets`), `settings-changed` (re-read with `get_settings`). `set_settings` never changes `visible`, which belongs to the hotkey and menu.
+
+No dialog plugin: it needs a newer Rust than the project's 1.92. Drops give paths, the file chooser gives bytes, and the remove confirmation is an in-page `<dialog>`.
 
 ### Storage
 App data dir (`~/Library/Application Support/com.peekpaw.app/`):

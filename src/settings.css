@@ -1,0 +1,386 @@
+@font-face {
+  font-family: "Fredoka";
+  src: url("./fonts/fredoka-latin.woff2") format("woff2");
+  font-weight: 300 700;
+  font-display: block;
+}
+
+:root {
+  /* DESIGN.md §1 tokens */
+  --liner: #e9eef2;
+  --grid: #c9d4de;
+  --ink: #1f2a36;
+  --tag: #f2b33d;
+  --blush: #f28ca8;
+  --sticker: #ffffff;
+  --muted: color-mix(in srgb, var(--ink) 62%, var(--liner));
+  --field: #ffffff;
+
+  color-scheme: light dark;
+  font: 13px/1.45 system-ui, -apple-system, sans-serif;
+  color: var(--ink);
+  background: var(--liner);
+  -webkit-font-smoothing: antialiased;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --liner: #1b232b;
+    --grid: #2c3742;
+    --ink: #e6edf3;
+    --field: #243039;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  padding: 20px 24px 24px;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+h1 {
+  margin: 0 0 14px;
+  font: 600 22px/1.1 "Fredoka", system-ui;
+  letter-spacing: 0.01em;
+}
+
+:focus-visible {
+  outline: 2px solid var(--tag);
+  outline-offset: 2px;
+}
+
+/* ---------- Sticker sheet: backing paper with a faint printed grid ---------- */
+
+.sheet {
+  border-radius: 14px;
+  padding: 18px 16px 12px;
+  background-color: color-mix(in srgb, var(--sticker) 55%, var(--liner));
+  background-image:
+    linear-gradient(var(--grid) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+  background-size: 20px 20px;
+  background-position: -1px -1px;
+  box-shadow: inset 0 0 0 1px var(--grid);
+  min-height: 190px;
+}
+
+@media (prefers-color-scheme: dark) {
+  .sheet {
+    background-color: color-mix(in srgb, var(--liner) 80%, #000);
+  }
+}
+
+.stickers {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+  align-items: flex-start;
+}
+
+.stickers li {
+  position: relative;
+  width: 118px;
+}
+
+.sticker {
+  all: unset;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+  padding: 8px 4px 6px;
+  border-radius: 12px;
+  cursor: default;
+}
+
+.sticker[aria-pressed="true"] {
+  box-shadow: inset 0 0 0 2px var(--tag);
+  background: color-mix(in srgb, var(--tag) 12%, transparent);
+}
+
+.sticker:focus-visible {
+  outline: 2px solid var(--tag);
+}
+
+.sticker img {
+  height: 92px;
+  max-width: 100px;
+  object-fit: contain;
+  /* Die-cut look: a 2 px white outline that follows the shape, plus a soft lift. */
+  filter:
+    drop-shadow(2px 0 0 var(--sticker)) drop-shadow(-2px 0 0 var(--sticker))
+    drop-shadow(0 2px 0 var(--sticker)) drop-shadow(0 -2px 0 var(--sticker))
+    drop-shadow(0 3px 3px rgb(31 42 54 / 0.22));
+  transform: rotate(var(--tilt, 0deg));
+}
+
+.sticker.flipped img {
+  transform: rotate(var(--tilt, 0deg)) scaleX(-1);
+}
+
+.name,
+.rename {
+  margin-top: 6px;
+  max-width: 100%;
+  font: 500 15px/1.2 "Fredoka", system-ui;
+  text-align: center;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rename {
+  width: 100%;
+  border: 0;
+  border-radius: 6px;
+  padding: 1px 4px;
+  color: inherit;
+  background: var(--field);
+  box-shadow: inset 0 0 0 1px var(--grid);
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.more {
+  all: unset;
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 22px;
+  height: 22px;
+  border-radius: 11px;
+  text-align: center;
+  line-height: 20px;
+  font-size: 15px;
+  color: var(--ink);
+  background: var(--field);
+  box-shadow: 0 0 0 1px var(--grid);
+  opacity: 0;
+}
+
+li:hover .more,
+.more:focus-visible {
+  opacity: 1;
+}
+
+/* Peel into place when a new pet is added. */
+.peel img {
+  animation: peel 520ms cubic-bezier(0.2, 0.9, 0.3, 1.2);
+}
+
+@keyframes peel {
+  from {
+    transform: rotate(-14deg) translateY(-10px) scale(0.86);
+    filter: drop-shadow(0 12px 10px rgb(31 42 54 / 0.3));
+  }
+}
+
+/* ---------- Add tile: the empty dashed cut line ---------- */
+
+.add {
+  display: grid;
+  place-items: center;
+  height: 134px;
+  padding: 10px;
+  border-radius: 12px;
+  text-align: center;
+  color: var(--muted);
+  cursor: default;
+  position: relative;
+}
+
+.add svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.add rect {
+  fill: none;
+  stroke: var(--grid);
+  stroke-width: 2;
+  stroke-dasharray: 7 6;
+}
+
+.add:hover rect,
+.add.over rect,
+.add:focus-within rect {
+  stroke: var(--tag);
+}
+
+.add.busy rect {
+  stroke: var(--ink);
+  animation: cut 0.7s linear infinite;
+}
+
+@keyframes cut {
+  to {
+    stroke-dashoffset: -13;
+  }
+}
+
+.add strong {
+  display: block;
+  font: 500 14px/1.25 "Fredoka", system-ui;
+  color: var(--ink);
+}
+
+.add input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+}
+
+.message {
+  min-height: 20px;
+  margin: 8px 2px 10px;
+}
+
+.message:not(:empty)::before {
+  content: "";
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 8px;
+  border-radius: 4px;
+  background: var(--blush);
+}
+
+/* ---------- Controls ---------- */
+
+.controls {
+  display: grid;
+  grid-template-columns: 130px 1fr;
+  gap: 10px 12px;
+  align-items: center;
+  max-width: 420px;
+}
+
+kbd {
+  font: inherit;
+}
+
+.range {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.range input {
+  flex: 1;
+  accent-color: var(--tag);
+}
+
+.range output,
+.end {
+  color: var(--muted);
+  min-width: 44px;
+}
+
+.end {
+  min-width: 0;
+}
+
+select {
+  justify-self: start;
+  font: inherit;
+  color: inherit;
+}
+
+input[role="switch"] {
+  appearance: none;
+  -webkit-appearance: none;
+  margin: 0;
+  width: 34px;
+  height: 20px;
+  border-radius: 10px;
+  background: var(--grid);
+  position: relative;
+  transition: background 150ms;
+}
+
+input[role="switch"]::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 8px;
+  background: var(--sticker);
+  box-shadow: 0 1px 2px rgb(31 42 54 / 0.3);
+  transition: transform 150ms;
+}
+
+input[role="switch"]:checked {
+  background: var(--tag);
+}
+
+input[role="switch"]:checked::after {
+  transform: translateX(14px);
+}
+
+/* ---------- Remove confirmation ---------- */
+
+dialog {
+  border: 0;
+  border-radius: 14px;
+  padding: 18px 20px 16px;
+  width: 300px;
+  color: var(--ink);
+  background: var(--liner);
+  box-shadow: 0 0 0 1px var(--grid), 0 18px 40px rgb(0 0 0 / 0.25);
+}
+
+dialog::backdrop {
+  background: rgb(31 42 54 / 0.25);
+}
+
+dialog p {
+  margin: 0 0 6px;
+}
+
+.buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.buttons button {
+  font: inherit;
+  padding: 5px 14px;
+  border-radius: 7px;
+  border: 0;
+  color: var(--ink);
+  background: var(--field);
+  box-shadow: 0 0 0 1px var(--grid);
+}
+
+.buttons .danger {
+  color: #fff;
+  background: #c4466b;
+  box-shadow: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .peel img,
+  .add.busy rect {
+    animation: none;
+  }
+
+  input[role="switch"],
+  input[role="switch"]::after {
+    transition: none;
+  }
+}
