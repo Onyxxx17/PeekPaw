@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { next, step, type Pet, type World } from "./behavior.ts";
+import { drop, hop, HOP_MS, next, step, type Pet, type World } from "./behavior.ts";
 
 const world: World = { width: 1000, petWidth: 100, speed: 40 };
 const fixed = (v: number) => () => v;
@@ -70,4 +70,49 @@ test("stays on screen over a long random run, except while peeking", () => {
     p = step(p, world, now, 16, rand);
     if (p.mode.kind !== "peek") assert.ok(p.x >= 0 && p.x <= world.width, `x=${p.x} in ${p.mode.kind}`);
   }
+});
+
+test("a hop resumes the walk it interrupted, with the same time left", () => {
+  const walking = pet({ kind: "walk", until: 3000 });
+  let p = hop(walking, 1000);
+  assert.equal(p.mode.kind, "hop");
+  p = step(p, world, 1000 + HOP_MS, 16, fixed(0.5));
+  assert.deepEqual(p.mode, { kind: "walk", until: 3000 + HOP_MS });
+  assert.equal(p.x, 500, "does not travel while hopping");
+});
+
+/** Drop from `h`; return how many times it bounced, the peak of the first bounce, and where it ended. */
+function dropStats(h: number) {
+  let p = drop(pet({ kind: "walk", until: Infinity }), 300, h, 0, fixed(0.5));
+  let bounces = 0;
+  let firstPeak = 0;
+  let lastImpact = -Infinity;
+  for (let now = 0; p.mode.kind === "fall"; now += 16) {
+    p = step(p, world, now, 16, fixed(0.5));
+    if (p.mode.kind !== "fall") break;
+    assert.ok(p.mode.h >= 0, "never below the floor");
+    if (p.mode.impactAt !== lastImpact) {
+      lastImpact = p.mode.impactAt;
+      bounces++;
+    }
+    if (bounces === 1) firstPeak = Math.max(firstPeak, p.mode.h);
+  }
+  return { bounces, firstPeak, end: p };
+}
+
+test("a drop falls, bounces, then sits on the floor where it was dropped", () => {
+  const { end } = dropStats(400);
+  assert.equal(end.mode.kind, "sit");
+  assert.equal(end.x, 300);
+});
+
+test("higher drops bounce higher and more often", () => {
+  const low = dropStats(60);
+  const high = dropStats(600);
+  assert.ok(high.bounces > low.bounces, `bounces: low ${low.bounces}, high ${high.bounces}`);
+  assert.ok(high.firstPeak > low.firstPeak * 5, `first bounce: low ${low.firstPeak}, high ${high.firstPeak}`);
+});
+
+test("a drop right at the floor just sits", () => {
+  assert.equal(drop(pet({ kind: "walk", until: Infinity }), 300, 1, 0, fixed(0.5)).mode.kind, "sit");
 });

@@ -101,7 +101,7 @@ One state machine, run in the overlay's frontend. Times are ranges; the pet pick
 | peek | walk off the left or right edge, pause hidden, slide back in until half visible, pause 1–2 s, then walk in |
 | nap | settles lower (scaleY 0.92), slower breathing, "Zzz" drifts up; snore every ~6 s if sounds on |
 | held | follows cursor, slight swing (rotation from horizontal cursor velocity) |
-| fall | gravity to floor, then 1–2 bounces with squash on impact |
+| fall | gravity to floor; each bounce keeps half the speed (a quarter of the height), so high drops bounce 2–3 times and low ones once; squash on impact grows with impact speed |
 | hop | squash → stretch up ~30 px → squash on land; 3–5 hearts float up and fade; squeak if sounds on |
 
 - **Floor** = top of the Dock if it's at the bottom, else the bottom of the visible screen area (`NSScreen.visibleFrame`).

@@ -2,7 +2,7 @@
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { appDataDir, join } from "@tauri-apps/api/path";
 import { cursorPosition, getCurrentWindow, primaryMonitor } from "@tauri-apps/api/window";
-import { isMoving, pose, step, type Pet, type World } from "./behavior.ts";
+import { drop, hop, isMoving, pose, step, type Pet, type World } from "./behavior.ts";
 
 type Pets = { pets: { id: string; flipped: boolean }[]; activeId: string | null };
 type Settings = { size: number; speed: number };
@@ -10,6 +10,7 @@ type Settings = { size: number; speed: number };
 const OUTLINE = 2;
 const FLOOR_GAP = 6; // room under the feet for the shadow
 const DRAG_THRESHOLD = 4;
+const HEART_MS = 1200;
 const IDLE_FRAME_MS = 100; // sitting/hidden only breathe: 10 fps is plenty and keeps CPU low
 
 const win = getCurrentWindow();
@@ -28,7 +29,8 @@ let photoFacing: 1 | -1 = 1; // -1 when the photo faces left
 let facing: 1 | -1 = 1; // as drawn last frame, for hit-testing a mirrored sticker
 let sticker: { canvas: HTMLCanvasElement; alpha: Uint8ClampedArray; w: number; h: number } | null = null;
 // While held, the pet follows the cursor instead of its behavior. x = centre, y = feet.
-let drag: { x: number; y: number; dx: number; dy: number; startX: number; startY: number; moved: boolean } | null = null;
+let drag: { x: number; y: number; dx: number; dy: number; startX: number; startY: number; moved: boolean; swing: number } | null = null;
+let hearts: { x: number; y: number; vx: number; size: number; born: number }[] = [];
 let ignoring = true;
 
 const floorY = () => height - FLOOR_GAP;
@@ -57,6 +59,32 @@ function makeSticker(img: HTMLImageElement, petHeight: number) {
   return { canvas: c, alpha: g.getImageData(0, 0, c.width, c.height).data, w: w + OUTLINE * 2, h: h + OUTLINE * 2 };
 }
 
+function drawHeart(x: number, y: number, size: number) {
+  const s = size;
+  ctx.beginPath();
+  ctx.moveTo(x, y + s * 0.3);
+  ctx.bezierCurveTo(x, y, x - s / 2, y, x - s / 2, y + s * 0.3);
+  ctx.bezierCurveTo(x - s / 2, y + s * 0.6, x, y + s * 0.8, x, y + s);
+  ctx.bezierCurveTo(x, y + s * 0.8, x + s / 2, y + s * 0.6, x + s / 2, y + s * 0.3);
+  ctx.bezierCurveTo(x + s / 2, y, x, y, x, y + s * 0.3);
+  ctx.fill();
+  ctx.stroke();
+}
+
+function spawnHearts(now: number) {
+  if (!sticker || reducedMotion.matches) return;
+  const count = 3 + Math.floor(rand() * 3);
+  for (let i = 0; i < count; i++) {
+    hearts.push({
+      x: pet.x + (rand() - 0.5) * sticker.w * 0.5,
+      y: floorY() - sticker.h * 0.8,
+      vx: (rand() - 0.5) * 30,
+      size: 9 + rand() * 5,
+      born: now + i * 60,
+    });
+  }
+}
+
 /** Where the pet's feet are: the cursor while held, else the floor. */
 function feet() {
   return drag?.moved ? { x: drag.x, y: drag.y } : { x: pet.x, y: floorY() };
@@ -79,7 +107,7 @@ function draw(now: number) {
   ctx.fillRect(-rx, -rx, rx * 2, rx * 2);
   ctx.restore();
 
-  const p = drag?.moved ? { lift: 0, rotate: 0, scaleX: 1, scaleY: 1, flip: false } : pose(pet, now, reducedMotion.matches);
+  const p = drag?.moved ? { lift: 0, rotate: drag.swing, scaleX: 1, scaleY: 1, flip: false } : pose(pet, now, reducedMotion.matches);
   facing = ((p.flip ? -pet.dir : pet.dir) * photoFacing) as 1 | -1;
   ctx.save();
   ctx.translate(x, y - p.lift);
@@ -87,12 +115,26 @@ function draw(now: number) {
   ctx.scale(p.scaleX * facing, p.scaleY);
   ctx.drawImage(sticker.canvas, -sticker.w / 2, -sticker.h, sticker.w, sticker.h);
   ctx.restore();
+
+  // Hearts float up and fade.
+  hearts = hearts.filter((h) => now - h.born < HEART_MS);
+  ctx.fillStyle = "#F28CA8";
+  ctx.strokeStyle = "#FFFFFF";
+  ctx.lineWidth = 1.5;
+  for (const h of hearts) {
+    const t = (now - h.born) / HEART_MS;
+    if (t < 0) continue;
+    ctx.globalAlpha = 1 - t * t;
+    drawHeart(h.x + h.vx * t, h.y - 50 * t, h.size);
+  }
+  ctx.globalAlpha = 1;
 }
 
 /** True over a visible pixel of the sticker, so transparent corners never eat clicks. Ignores the small bob and rock. */
 function overPet(x: number, y: number) {
   if (!sticker) return false;
   const f = feet();
+  if (!drag && pet.mode.kind === "fall") f.y -= pet.mode.h;
   let lx = x - (f.x - sticker.w / 2);
   const ly = y - (f.y - sticker.h);
   if (lx < 0 || ly < 0 || lx >= sticker.w || ly >= sticker.h) return false;
@@ -107,7 +149,7 @@ function tick(now: number) {
   if (sticker && !drag) pet = step(pet, world(), now, Math.min(now - last, IDLE_FRAME_MS), rand);
   last = now;
   draw(now);
-  if (isMoving(pet) || drag) requestAnimationFrame(tick);
+  if (isMoving(pet) || drag || hearts.length) requestAnimationFrame(tick);
   else setTimeout(() => requestAnimationFrame(tick), IDLE_FRAME_MS);
 }
 
@@ -130,23 +172,28 @@ canvas.addEventListener("pointerdown", (e) => {
   if (!overPet(e.clientX, e.clientY)) return;
   canvas.setPointerCapture(e.pointerId);
   const f = feet();
-  drag = { ...f, dx: f.x - e.clientX, dy: f.y - e.clientY, startX: e.clientX, startY: e.clientY, moved: false };
+  drag = { ...f, dx: f.x - e.clientX, dy: f.y - e.clientY, startX: e.clientX, startY: e.clientY, moved: false, swing: 0 };
 });
 
 canvas.addEventListener("pointermove", (e) => {
   if (!drag) return;
   if (Math.hypot(e.clientX - drag.startX, e.clientY - drag.startY) > DRAG_THRESHOLD) drag.moved = true;
+  // Swing: lean against the direction of travel, eased so it settles when the cursor stops.
+  const target = Math.max(-0.35, Math.min(0.35, -(e.clientX + drag.dx - drag.x) * 0.03));
+  drag.swing += (target - drag.swing) * 0.3;
   drag.x = e.clientX + drag.dx;
   drag.y = e.clientY + drag.dy;
 });
 
 canvas.addEventListener("pointerup", () => {
   if (!drag) return;
+  const now = performance.now();
   if (drag.moved && sticker) {
-    // shortcut: snaps to the floor and sits; real fall + bounce comes in step 7
     const half = sticker.w / 2;
-    const now = performance.now();
-    pet = { ...pet, x: Math.min(Math.max(drag.x, half), width - half), mode: { kind: "sit", until: now + 2000 }, since: now };
+    pet = drop(pet, Math.min(Math.max(drag.x, half), width - half), Math.max(0, floorY() - drag.y), now, rand);
+  } else if (pet.mode.kind !== "fall") {
+    pet = hop(pet, now);
+    spawnHearts(now);
   }
   drag = null;
 });
