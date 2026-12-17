@@ -13,14 +13,25 @@
     "withGlobalTauri": false,
     "windows": [
       {
+        "label": "overlay",
         "title": "Peekpaw",
-        "width": 560,
-        "height": 440
+        "url": "index.html",
+        "visible": false,
+        "transparent": true,
+        "decorations": false,
+        "shadow": false,
+        "alwaysOnTop": true,
+        "resizable": false,
+        "focusable": false,
+        "focus": false,
+        "skipTaskbar": true,
+        "visibleOnAllWorkspaces": true
       }
     ],
     "security": {
       "csp": null
-    }
+    },
+    "macOSPrivateApi": true
   },
   "bundle": {
     "active": true,

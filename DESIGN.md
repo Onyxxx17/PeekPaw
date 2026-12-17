@@ -140,7 +140,8 @@ It runs two requests:
 Output: `{"ok":true,"labels":[["dog",0.91]]}` or `{"ok":false,"reason":"no_animal"|"no_subject"}`. The sticker outline and shadow are drawn at render time, not baked in, so size changes stay crisp.
 
 ### Overlay window
-- One borderless, transparent, always-on-top window covering the main display. Not focusable, hidden from Mission Control, visible on all Spaces.
+- One borderless, transparent, always-on-top window covering the main display's work area (menu bar and Dock excluded, so its bottom edge is the floor). Not focusable, visible on all Spaces except full-screen apps' Spaces.
+- Full-screen apps are out for v1: showing there needs an `NSPanel`, and the `tauri-nspanel` panel we tried in Step 2 stopped receiving clicks. Revisit with the v2 full-screen auto-hide work.
 - **Click-through:** the window ignores the mouse by default (`setIgnoreCursorEvents(true)`). The overlay polls the cursor position every 50 ms; when it is over a non-transparent pixel of the pet, it turns mouse events on, and when it leaves, it turns them off. It only calls Tauri when the state flips.
 - **CPU budget:** `requestAnimationFrame` only while moving (walk, peek, held, fall, hop). Sit and nap redraw at 10 fps. Hidden: the loop stops completely. Only the pet's dirty rectangle is cleared and redrawn.
 
@@ -168,7 +169,7 @@ The original photo is not kept. Writes go to a temp file then rename, so a crash
 Defaults: size 120 px tall (slider 60–240 px; about twice a Dock icon, tune once we see it on screen), speed 40 px/s, nap 2 min, sounds off, hotkey on, launch at login off.
 
 ## 4. Risks to check early (spike before building on them)
-1. **Click-through polling** — confirm `cursorPosition()` + `setIgnoreCursorEvents` toggling feels instant and never eats a click. Fallback: a pet-sized window that moves instead of a full-screen overlay.
-2. **Focus stealing** — clicking the pet may activate Peekpaw and pull focus from the user's app. If so, use a non-activating `NSPanel` (e.g. the `tauri-nspanel` plugin).
+1. **Click-through polling** — checked in Step 2: `cursorPosition()` + `setIgnoreCursorEvents` toggling works and never eats a click. ✅ Fallback if it regresses: a pet-sized window that moves instead of a full-screen overlay.
+2. **Focus stealing** — checked in Step 2: clicking the pet keeps focus in the user's app. ✅
 3. **Sidecar signing** — the Swift binary must be signed with the app for the `.dmg` to run on another Mac.
 4. **Classifier quality** — test with 10–20 real pet photos plus a few non-pets before tuning the threshold.
