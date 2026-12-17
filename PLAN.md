@@ -40,7 +40,7 @@ Rust polls idle every 5 s and emits `idle-changed`. Nap pose, Zzz, wake-up stret
 **Check:** with the nap timeout temporarily at 10 s, leave the mouse alone → it naps; move the mouse → it wakes.
 
 ### 9. Hotkey and menu bar
-`⌥⌘P`, a tray menu (show/hide, pets, settings, quit), and visibility that survives a restart. The render loop stops while hidden.
+`⌥⌘P`, a tray menu (show/hide, pets, settings, quit) and the same menu on right-clicking the pet, and visibility that survives a restart. The render loop stops while hidden.
 **Check:** `⌥⌘P` hides and shows it from any app, including fullscreen; quit and relaunch keeps the hidden/shown state.
 
 ### 10. Settings window

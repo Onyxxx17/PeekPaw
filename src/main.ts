@@ -6,7 +6,7 @@ import { cursorPosition, getCurrentWindow, primaryMonitor } from "@tauri-apps/ap
 import { drop, hop, isMoving, nap, pose, step, wake, type Pet, type World } from "./behavior.ts";
 
 type Pets = { pets: { id: string; flipped: boolean }[]; activeId: string | null };
-type Settings = { size: number; speed: number };
+type Settings = { size: number; speed: number; visible: boolean };
 
 const OUTLINE = 2;
 const FLOOR_GAP = 6; // room under the feet for the shadow
@@ -36,6 +36,7 @@ let drag: { x: number; y: number; dx: number; dy: number; startX: number; startY
 let hearts: { x: number; y: number; vx: number; size: number; born: number }[] = [];
 let zs: { x: number; y: number; born: number }[] = [];
 let ignoring = true;
+let visible = true; // hidden (hotkey / menu bar): no drawing, no cursor polling
 
 const floorY = () => height - FLOOR_GAP;
 const world = (): World => ({ width, petWidth: sticker?.w ?? 0, speed });
@@ -164,6 +165,7 @@ function overPet(x: number, y: number) {
 
 let last = 0;
 function tick(now: number) {
+  if (!visible) return; // restarted by start() when shown again
   if (sticker && !drag) pet = step(pet, world(), now, Math.min(now - last, IDLE_FRAME_MS), rand);
   if (sticker && pet.mode.kind === "nap" && now - (zs[zs.length - 1]?.born ?? 0) > Z_EVERY_MS) {
     zs.push({ x: pet.x + facing * sticker.w * 0.25, y: floorY() - sticker.h * 0.85, born: now });
@@ -182,6 +184,7 @@ async function setIgnore(ignore: boolean) {
 
 // Ignored windows get no mouse events, so poll the cursor to know when it's over the pet.
 async function pollCursor() {
+  if (!visible) return;
   if (!drag) {
     const c = await cursorPosition();
     await setIgnore(!overPet((c.x - origin.x) / scale, (c.y - origin.y) / scale));
@@ -190,7 +193,7 @@ async function pollCursor() {
 }
 
 canvas.addEventListener("pointerdown", (e) => {
-  if (!overPet(e.clientX, e.clientY)) return;
+  if (e.button !== 0 || !overPet(e.clientX, e.clientY)) return;
   canvas.setPointerCapture(e.pointerId);
   const f = feet();
   drag = { ...f, dx: f.x - e.clientX, dy: f.y - e.clientY, startX: e.clientX, startY: e.clientY, moved: false, swing: 0 };
@@ -219,9 +222,15 @@ canvas.addEventListener("pointerup", () => {
   drag = null;
 });
 
+canvas.addEventListener("contextmenu", (e) => {
+  e.preventDefault();
+  if (overPet(e.clientX, e.clientY)) invoke("show_pet_menu");
+});
+
 async function loadSettingsAndSticker(): Promise<void> {
   const [{ pets, activeId }, settings] = await Promise.all([invoke<Pets>("list_pets"), invoke<Settings>("get_settings")]);
   speed = settings.speed;
+  visible = settings.visible;
   if (!activeId) return; // no pets yet: nothing on screen until one is added in settings
   photoFacing = pets.find((p) => p.id === activeId)?.flipped ? -1 : 1;
   const path = await join(await appDataDir(), "pets", activeId, "cutout.png");
@@ -254,6 +263,13 @@ async function init() {
   const now = performance.now();
   pet = { x: width / 2, dir: 1, mode: { kind: "sit", until: now + 1500 }, since: now };
 
+  await listen<boolean>("visibility-changed", ({ payload }) => {
+    const wasVisible = visible;
+    visible = payload;
+    if (visible && !wasVisible) start();
+  });
+  await listen<string>("active-pet-changed", () => loadSettingsAndSticker());
+
   await listen<boolean>("idle-changed", ({ payload: idle }) => {
     const now = performance.now();
     pet = idle ? nap(pet, world(), now) : wake(pet, now);
@@ -261,8 +277,15 @@ async function init() {
   if (await invoke<boolean>("is_napping")) pet = nap(pet, world(), performance.now());
 
   await win.setIgnoreCursorEvents(true);
-  await win.show();
-  last = now;
+  if (visible) {
+    await win.show();
+    start();
+  }
+}
+
+/** Start drawing and cursor polling; both stop by themselves while hidden. */
+function start() {
+  last = performance.now();
   requestAnimationFrame(tick);
   pollCursor();
 }

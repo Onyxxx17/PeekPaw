@@ -70,6 +70,8 @@ Pets                   ▸     ✓ Mochi / Tofu
 Settings…             ⌘,
 Quit Peekpaw          ⌘Q
 ```
+Right-clicking the pet opens the same menu at the cursor. On a notched MacBook with a crowded menu bar, macOS hides new menu bar icons, so this is the way in that always works.
+
 No Dock icon (`ActivationPolicy::Accessory`).
 
 ## 2. Behavior
