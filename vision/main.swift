@@ -1,6 +1,6 @@
 // peekpaw-vision <photo> <outdir>
 // Checks the photo has an animal, cuts out the largest subject, writes <outdir>/cutout.png.
-// Prints one JSON line: {"ok":true,"labels":[...]} or {"ok":false,"reason":"...","labels":[...]}.
+// Prints one JSON line: {"ok":true,"facing":"left"|"right"|null,...} or {"ok":false,"reason":"...",...}.
 import CoreImage
 import Foundation
 import Vision
@@ -8,12 +8,14 @@ import Vision
 let animalThreshold: Float = 0.1  // step 3 test set: non-pets scored 0, real pets 0.11+
 let maxSide: CGFloat = 512
 var animalScore: Float = 0
+var facing: String? = nil
 
 func round2(_ x: Float) -> Double { (Double(x) * 100).rounded() / 100 }
 
 func emit(_ ok: Bool, _ reason: String? = nil, labels: [(String, Float)] = []) -> Never {
     var out: [String: Any] = ["ok": ok, "animal": round2(animalScore), "labels": labels.map { [$0.0, round2($0.1)] }]
     if let reason { out["reason"] = reason }
+    out["facing"] = facing ?? NSNull()
     let data = try! JSONSerialization.data(withJSONObject: out, options: [.sortedKeys])
     print(String(data: data, encoding: .utf8)!)
     exit(0)
@@ -59,6 +61,15 @@ do {
         of: cutout, to: outDir.appendingPathComponent("cutout.png"),
         format: .RGBA8, colorSpace: CGColorSpace(name: CGColorSpace.sRGB)!)
 } catch { emit(false, "error", labels: labels) }
+// 3. Which way does it face? Animal body pose only knows cats and dogs; others stay null.
+let bodyPose = VNDetectAnimalBodyPoseRequest()
+if (try? handler.perform([bodyPose])) != nil, let points = try? bodyPose.results?.first?.recognizedPoints(.all) {
+    let seen = points.values.filter { $0.confidence > 0.3 }
+    if let nose = points[.nose], nose.confidence > 0.3, seen.count >= 3 {
+        let centre = seen.map(\.location.x).reduce(0, +) / CGFloat(seen.count)
+        facing = nose.location.x > centre ? "right" : "left"
+    }
+}
 emit(true, labels: labels)
 
 /// The instance covering the most pixels, so a person holding the pet loses to a bigger pet (and vice versa).

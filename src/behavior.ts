@@ -1,0 +1,106 @@
+// The pet's behavior: what it does next and where it is. Pure, so it's testable without a screen.
+// Times are ms, distances are logical px. `dir` 1 = facing/moving right, -1 = left.
+
+export type Dir = 1 | -1;
+
+export type Mode =
+  | { kind: "walk"; until: number }
+  | { kind: "sit"; until: number }
+  | { kind: "turn"; until: number }
+  // Peek: walk off the `side` edge, stay hidden, come back until half visible, look around, then walk in.
+  | { kind: "peek"; phase: "out" | "hide" | "in" | "look"; side: Dir; until: number };
+
+export type Pet = { x: number; dir: Dir; mode: Mode; since: number };
+
+/** Screen width, pet sticker width, and walking speed in px/s. */
+export type World = { width: number; petWidth: number; speed: number };
+
+export const TURN_MS = 250;
+
+const between = (rand: () => number, min: number, max: number) => min + rand() * (max - min);
+const nearestSide = (pet: Pet, world: World): Dir => (pet.x < world.width / 2 ? -1 : 1);
+
+function enter(pet: Pet, mode: Mode, now: number): Pet {
+  return { ...pet, mode, since: now };
+}
+
+function startWalk(pet: Pet, now: number, rand: () => number): Pet {
+  return enter(pet, { kind: "walk", until: now + between(rand, 3000, 8000) }, now);
+}
+
+function startPeek(pet: Pet, side: Dir, now: number): Pet {
+  return enter({ ...pet, dir: side }, { kind: "peek", phase: "out", side, until: Infinity }, now);
+}
+
+/** What comes after a mode that has run its course. */
+export function next(pet: Pet, world: World, now: number, rand: () => number): Pet {
+  const m = pet.mode;
+  switch (m.kind) {
+    case "walk":
+      return enter(pet, { kind: "sit", until: now + between(rand, 2000, 5000) }, now);
+    case "sit": {
+      const r = rand();
+      if (r < 1 / 6) return startPeek(pet, nearestSide(pet, world), now);
+      if (r < 1 / 6 + 0.4) return enter(pet, { kind: "turn", until: now + TURN_MS }, now);
+      return startWalk(pet, now, rand);
+    }
+    case "turn":
+      return startWalk({ ...pet, dir: (-pet.dir) as Dir }, now, rand);
+    case "peek":
+      switch (m.phase) {
+        case "out": // fully hidden: turn to face back in while out of sight
+          return enter({ ...pet, dir: (-m.side) as Dir }, { ...m, phase: "hide", until: now + between(rand, 2000, 4000) }, now);
+        case "hide":
+          return enter(pet, { ...m, phase: "in", until: Infinity }, now);
+        case "in":
+          return enter(pet, { ...m, phase: "look", until: now + between(rand, 1000, 2000) }, now);
+        case "look":
+          return startWalk(pet, now, rand);
+      }
+  }
+}
+
+/** Advance `dt` ms: move, and switch mode when the current one ends. */
+export function step(pet: Pet, world: World, now: number, dt: number, rand: () => number): Pet {
+  const m = pet.mode;
+  const half = world.petWidth / 2;
+  const moving = m.kind === "walk" || (m.kind === "peek" && (m.phase === "out" || m.phase === "in"));
+  let x = moving ? pet.x + (pet.dir * world.speed * dt) / 1000 : pet.x;
+
+  if (m.kind === "walk") {
+    // Walking into an edge turns into a peek off that edge. Walking away from one (after a peek) is fine.
+    if ((x <= half && pet.dir < 0) || (x >= world.width - half && pet.dir > 0)) return startPeek({ ...pet, x: Math.min(Math.max(x, half), world.width - half) }, pet.dir, now);
+  } else if (m.kind === "peek" && m.phase === "out") {
+    const hidden = m.side < 0 ? -half : world.width + half;
+    if ((x - hidden) * m.side >= 0) return next({ ...pet, x: hidden }, world, now, rand);
+  } else if (m.kind === "peek" && m.phase === "in") {
+    const halfVisible = m.side < 0 ? 0 : world.width; // centre on the edge
+    if ((x - halfVisible) * m.side <= 0) return next({ ...pet, x: halfVisible }, world, now, rand);
+  }
+
+  pet = { ...pet, x };
+  return now >= m.until ? next(pet, world, now, rand) : pet;
+}
+
+/** Modes that need every frame; the rest (sitting, hidden, looking) only breathe, so a slow redraw is enough. */
+export function isMoving(pet: Pet) {
+  const m = pet.mode;
+  return m.kind === "walk" || m.kind === "turn" || (m.kind === "peek" && (m.phase === "out" || m.phase === "in"));
+}
+
+/** Procedural pose for drawing: vertical lift, rotation (rad), scale around the feet, and whether to mirror `dir`. */
+export function pose(pet: Pet, now: number, reducedMotion: boolean) {
+  const t = (now - pet.since) / 1000;
+  const breathe = 1 + 0.01 * (1 - Math.cos((t / 3) * Math.PI * 2)); // 1.00 ↔ 1.02 over 3 s
+  if (isMoving(pet) && pet.mode.kind !== "turn") {
+    if (reducedMotion) return { lift: 0, rotate: 0, scaleX: 1, scaleY: 1, flip: false };
+    const phase = t * 2 * Math.PI * 2; // 2 Hz
+    return { lift: Math.abs(Math.sin(phase)) * 3, rotate: Math.sin(phase) * (3 * Math.PI) / 180, scaleX: 1, scaleY: 1, flip: false };
+  }
+  if (pet.mode.kind === "turn") {
+    // Squash in, flip at the midpoint (dir already flipped on exit), squash out.
+    const p = Math.min(t * 1000, TURN_MS) / TURN_MS;
+    return { lift: 0, rotate: 0, scaleX: 1 - 0.15 * Math.sin(p * Math.PI), scaleY: 1, flip: p > 0.5 };
+  }
+  return { lift: 0, rotate: 0, scaleX: 1, scaleY: reducedMotion ? 1 : breathe, flip: false };
+}

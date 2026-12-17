@@ -2,33 +2,38 @@
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { appDataDir, join } from "@tauri-apps/api/path";
 import { cursorPosition, getCurrentWindow, primaryMonitor } from "@tauri-apps/api/window";
+import { isMoving, pose, step, type Pet, type World } from "./behavior.ts";
 
-type Pet = { id: string; name: string; createdAt: number };
-type Pets = { pets: Pet[]; activeId: string | null };
-type Settings = { size: number };
+type Pets = { pets: { id: string; flipped: boolean }[]; activeId: string | null };
+type Settings = { size: number; speed: number };
 
 const OUTLINE = 2;
 const FLOOR_GAP = 6; // room under the feet for the shadow
 const DRAG_THRESHOLD = 4;
+const IDLE_FRAME_MS = 100; // sitting/hidden only breathe: 10 fps is plenty and keeps CPU low
 
 const win = getCurrentWindow();
 const canvas = document.querySelector("canvas")!;
 const ctx = canvas.getContext("2d")!;
+const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 
 let width = 0;
 let height = 0;
 let origin = { x: 0, y: 0 }; // window top-left in physical screen pixels
 let scale = 1;
+let speed = 40;
 
-// x = centre, y = feet
-const pet = { x: 0, y: 0 };
+let pet: Pet = { x: 0, dir: 1, mode: { kind: "sit", until: 0 }, since: 0 };
+let photoFacing: 1 | -1 = 1; // -1 when the photo faces left
+let facing: 1 | -1 = 1; // as drawn last frame, for hit-testing a mirrored sticker
 let sticker: { canvas: HTMLCanvasElement; alpha: Uint8ClampedArray; w: number; h: number } | null = null;
-let drag: { dx: number; dy: number; startX: number; startY: number; moved: boolean } | null = null;
+// While held, the pet follows the cursor instead of its behavior. x = centre, y = feet.
+let drag: { x: number; y: number; dx: number; dy: number; startX: number; startY: number; moved: boolean } | null = null;
 let ignoring = true;
 
-function floorY() {
-  return height - FLOOR_GAP;
-}
+const floorY = () => height - FLOOR_GAP;
+const world = (): World => ({ width, petWidth: sticker?.w ?? 0, speed });
+const rand = Math.random;
 
 /** Bake the cut-out plus its white outline once, at screen resolution; drawing it is then one drawImage. */
 function makeSticker(img: HTMLImageElement, petHeight: number) {
@@ -52,13 +57,20 @@ function makeSticker(img: HTMLImageElement, petHeight: number) {
   return { canvas: c, alpha: g.getImageData(0, 0, c.width, c.height).data, w: w + OUTLINE * 2, h: h + OUTLINE * 2 };
 }
 
-function draw() {
+/** Where the pet's feet are: the cursor while held, else the floor. */
+function feet() {
+  return drag?.moved ? { x: drag.x, y: drag.y } : { x: pet.x, y: floorY() };
+}
+
+function draw(now: number) {
   ctx.clearRect(0, 0, width, height);
   if (!sticker) return;
+  const { x, y } = feet();
+
   // Soft oval shadow on the floor, staying put while the pet is lifted.
   const rx = sticker.w * 0.4;
   ctx.save();
-  ctx.translate(pet.x, floorY());
+  ctx.translate(x, floorY());
   ctx.scale(1, 0.18);
   const shadow = ctx.createRadialGradient(0, 0, 0, 0, 0, rx);
   shadow.addColorStop(0, "rgba(31, 42, 54, 0.28)");
@@ -66,18 +78,37 @@ function draw() {
   ctx.fillStyle = shadow;
   ctx.fillRect(-rx, -rx, rx * 2, rx * 2);
   ctx.restore();
-  ctx.drawImage(sticker.canvas, pet.x - sticker.w / 2, pet.y - sticker.h, sticker.w, sticker.h);
+
+  const p = drag?.moved ? { lift: 0, rotate: 0, scaleX: 1, scaleY: 1, flip: false } : pose(pet, now, reducedMotion.matches);
+  facing = ((p.flip ? -pet.dir : pet.dir) * photoFacing) as 1 | -1;
+  ctx.save();
+  ctx.translate(x, y - p.lift);
+  ctx.rotate(p.rotate);
+  ctx.scale(p.scaleX * facing, p.scaleY);
+  ctx.drawImage(sticker.canvas, -sticker.w / 2, -sticker.h, sticker.w, sticker.h);
+  ctx.restore();
 }
 
-/** True over a visible pixel of the sticker, so transparent corners never eat clicks. */
+/** True over a visible pixel of the sticker, so transparent corners never eat clicks. Ignores the small bob and rock. */
 function overPet(x: number, y: number) {
   if (!sticker) return false;
-  const lx = x - (pet.x - sticker.w / 2);
-  const ly = y - (pet.y - sticker.h);
+  const f = feet();
+  let lx = x - (f.x - sticker.w / 2);
+  const ly = y - (f.y - sticker.h);
   if (lx < 0 || ly < 0 || lx >= sticker.w || ly >= sticker.h) return false;
+  if (facing < 0) lx = sticker.w - 1 - lx;
   const px = Math.floor(lx * scale);
   const py = Math.floor(ly * scale);
   return sticker.alpha[(py * sticker.canvas.width + px) * 4 + 3] > 32;
+}
+
+let last = 0;
+function tick(now: number) {
+  if (sticker && !drag) pet = step(pet, world(), now, Math.min(now - last, IDLE_FRAME_MS), rand);
+  last = now;
+  draw(now);
+  if (isMoving(pet) || drag) requestAnimationFrame(tick);
+  else setTimeout(() => requestAnimationFrame(tick), IDLE_FRAME_MS);
 }
 
 async function setIgnore(ignore: boolean) {
@@ -98,28 +129,33 @@ async function pollCursor() {
 canvas.addEventListener("pointerdown", (e) => {
   if (!overPet(e.clientX, e.clientY)) return;
   canvas.setPointerCapture(e.pointerId);
-  drag = { dx: pet.x - e.clientX, dy: pet.y - e.clientY, startX: e.clientX, startY: e.clientY, moved: false };
+  const f = feet();
+  drag = { ...f, dx: f.x - e.clientX, dy: f.y - e.clientY, startX: e.clientX, startY: e.clientY, moved: false };
 });
 
 canvas.addEventListener("pointermove", (e) => {
   if (!drag) return;
   if (Math.hypot(e.clientX - drag.startX, e.clientY - drag.startY) > DRAG_THRESHOLD) drag.moved = true;
-  if (!drag.moved) return;
-  pet.x = e.clientX + drag.dx;
-  pet.y = e.clientY + drag.dy;
-  draw();
+  drag.x = e.clientX + drag.dx;
+  drag.y = e.clientY + drag.dy;
 });
 
 canvas.addEventListener("pointerup", () => {
   if (!drag) return;
-  pet.y = floorY(); // shortcut: snaps to floor, real fall + bounce comes in step 7
+  if (drag.moved && sticker) {
+    // shortcut: snaps to the floor and sits; real fall + bounce comes in step 7
+    const half = sticker.w / 2;
+    const now = performance.now();
+    pet = { ...pet, x: Math.min(Math.max(drag.x, half), width - half), mode: { kind: "sit", until: now + 2000 }, since: now };
+  }
   drag = null;
-  draw();
 });
 
-async function loadSticker(): Promise<void> {
-  const [{ activeId }, settings] = await Promise.all([invoke<Pets>("list_pets"), invoke<Settings>("get_settings")]);
+async function loadSettingsAndSticker(): Promise<void> {
+  const [{ pets, activeId }, settings] = await Promise.all([invoke<Pets>("list_pets"), invoke<Settings>("get_settings")]);
+  speed = settings.speed;
   if (!activeId) return; // no pets yet: nothing on screen until one is added in settings
+  photoFacing = pets.find((p) => p.id === activeId)?.flipped ? -1 : 1;
   const path = await join(await appDataDir(), "pets", activeId, "cutout.png");
   const img = new Image();
   img.crossOrigin = "anonymous"; // the asset protocol is another origin; without this the canvas is tainted and hit-testing can't read pixels
@@ -146,13 +182,14 @@ async function init() {
   canvas.style.height = `${height}px`;
   ctx.scale(scale, scale);
 
-  await loadSticker();
-  pet.x = width / 2;
-  pet.y = floorY();
-  draw();
+  await loadSettingsAndSticker();
+  const now = performance.now();
+  pet = { x: width / 2, dir: 1, mode: { kind: "sit", until: now + 1500 }, since: now };
 
   await win.setIgnoreCursorEvents(true);
   await win.show();
+  last = now;
+  requestAnimationFrame(tick);
   pollCursor();
 }
 

@@ -44,7 +44,7 @@ Rust polls idle every 5 s and emits `idle-changed`. Nap pose, Zzz, wake-up stret
 **Check:** `⌥⌘P` hides and shows it from any app, including fullscreen; quit and relaunch keeps the hidden/shown state.
 
 ### 10. Settings window
-Sticker sheet, add flow with "Cutting out your pet…" and the error messages, rename/remove, and all the controls. Built with the frontend-design skill.
+Sticker sheet, add flow with "Cutting out your pet…" and the error messages, rename/flip/remove, and all the controls. Built with the frontend-design skill.
 **Check:** add, rename, switch and remove pets; each control changes the pet live; a non-pet photo shows the friendly error.
 
 ### 11. Sounds and launch at login

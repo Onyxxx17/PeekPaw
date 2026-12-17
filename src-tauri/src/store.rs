@@ -11,6 +11,9 @@ pub struct Pet {
     pub id: String,
     pub name: String,
     pub created_at: u64,
+    /// The photo faces left, so the sticker is mirrored to make "facing right" true.
+    #[serde(default)]
+    pub flipped: bool,
 }
 
 #[derive(Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -68,7 +71,8 @@ impl Store {
             return Err(result["reason"].as_str().unwrap_or("error").to_string());
         }
 
-        let pet = Pet { id: id.clone(), name: "New pet".into(), created_at };
+        let flipped = result["facing"] == "left";
+        let pet = Pet { id: id.clone(), name: "New pet".into(), created_at, flipped };
         self.pets.pets.push(pet.clone());
         self.pets.active_id = Some(id);
         self.save_pets()?;
@@ -151,8 +155,8 @@ mod tests {
         let dir = temp_dir("reopen");
         let mut store = Store::open(dir.clone());
         store.set_settings(Settings { size: 200, sounds: true, ..Settings::default() }).unwrap();
-        store.pets.pets.push(Pet { id: "a".into(), name: "Mochi".into(), created_at: 1 });
-        store.pets.pets.push(Pet { id: "b".into(), name: "Tofu".into(), created_at: 2 });
+        store.pets.pets.push(Pet { id: "a".into(), name: "Mochi".into(), created_at: 1, flipped: false });
+        store.pets.pets.push(Pet { id: "b".into(), name: "Tofu".into(), created_at: 2, flipped: true });
         store.set_active_pet("a").unwrap();
         store.rename_pet("b", "  Tofu Jr ").unwrap();
         store.remove_pet("a").unwrap();
@@ -162,6 +166,7 @@ mod tests {
         assert!(again.settings.sounds);
         assert_eq!(again.pets.pets.len(), 1);
         assert_eq!(again.pets.pets[0].name, "Tofu Jr");
+        assert!(again.pets.pets[0].flipped);
         assert_eq!(again.pets.active_id.as_deref(), Some("b"), "removing the active pet activates the next one");
     }
 

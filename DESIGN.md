@@ -48,7 +48,7 @@ Light/dark follows the macOS appearance.
 ```
 
 - Left aligned. The sticker sheet takes the top half; plain native-style controls below.
-- Click a sticker → it becomes the active pet. Double-click the name → rename. Right-click → Rename / Remove.
+- Click a sticker → it becomes the active pet. Double-click the name → rename. Right-click → Rename / Flip / Remove. Flip mirrors the pet when it walks backwards.
 - Dropping a photo on the dashed tile (or clicking it to pick a file) starts the add flow. While Vision works, the tile shows the photo dimmed with a slow scissor-cut dash animation around it; then the sticker "peels" into place. This is the one orchestrated motion moment in the window.
 - Every change saves immediately. No Save button.
 
@@ -137,7 +137,9 @@ It runs two requests:
 1. `VNClassifyImageRequest`: accept if the `animal` label scores ≥ 0.1. Tuned in Step 3 on 22 web photos: every non-pet scored 0, every real pet 0.11 or more. `animal` is Vision's umbrella label above dog, cat, bird, rabbit, …
 2. `VNGenerateForegroundInstanceMaskRequest` (macOS 14+): mask the largest instance, crop to its bounds, save a PNG with alpha, longest side 512 px.
 
-Output: `{"ok":true,"animal":0.9,"labels":[["dog",0.9]]}` or `{"ok":false,"reason":"no_animal"|"no_subject"|"unreadable"|"error",...}`. The sticker outline and shadow are drawn at render time, not baked in, so size changes stay crisp.
+3. `VNDetectAnimalBodyPoseRequest` (cats and dogs only): if the nose is left of the body's centre, the photo faces left and the pet is saved `flipped`, so walking right never looks backwards. Other animals get `facing: null`; the settings window has a Flip toggle for those and for wrong guesses.
+
+Output: `{"ok":true,"animal":0.9,"facing":"left","labels":[["dog",0.9]]}` or `{"ok":false,"reason":"no_animal"|"no_subject"|"unreadable"|"error",...}`. The sticker outline and shadow are drawn at render time, not baked in, so size changes stay crisp.
 
 ### Overlay window
 - One borderless, transparent, always-on-top window covering the main display's work area (menu bar and Dock excluded, so its bottom edge is the floor). Not focusable, visible on all Spaces except full-screen apps' Spaces.
@@ -160,7 +162,7 @@ Output: `{"ok":true,"animal":0.9,"labels":[["dog",0.9]]}` or `{"ok":false,"reaso
 ### Storage
 App data dir (`~/Library/Application Support/com.peekpaw.app/`):
 ```
-pets.json        [{ "id", "name", "createdAt" }], plus activeId
+pets.json        [{ "id", "name", "createdAt", "flipped" }], plus activeId
 settings.json    { size, speed, napMinutes, sounds, hotkey, launchAtLogin, visible }
 pets/<id>/cutout.png
 ```

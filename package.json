@@ -8,7 +8,8 @@
     "build": "tsc && vite build",
     "preview": "vite preview",
     "tauri": "tauri",
-    "vision": "mkdir -p src-tauri/binaries && swiftc -O vision/main.swift -o src-tauri/binaries/peekpaw-vision-aarch64-apple-darwin"
+    "vision": "mkdir -p src-tauri/binaries && swiftc -O vision/main.swift -o src-tauri/binaries/peekpaw-vision-aarch64-apple-darwin",
+    "test": "node --test \"src/**/*.test.ts\" && cd src-tauri && cargo test"
   },
   "dependencies": {
     "@tauri-apps/api": "^2"
