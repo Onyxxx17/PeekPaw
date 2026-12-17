@@ -21,7 +21,7 @@ Transparent, borderless, always-on-top window over the main display. It draws a 
 
 ### 4. Pets and settings storage
 Rust: `add_pet` (runs the sidecar), `list_pets`, `rename_pet`, `remove_pet`, `set_active_pet`, `get_settings`, `set_settings`. JSON writes go to a temp file, then rename. Unit tests for load/save and defaults.
-**Check:** `cargo test` passes; adding a photo from the dev console creates `pets/<id>/cutout.png`.
+**Check:** `cargo test` passes; `cargo run --example add_pet -- <photo>` creates `pets/<id>/cutout.png` (the settings window that adds pets comes in step 10).
 
 ### 5. Sticker on screen
 The overlay draws the active pet with a 2 px white outline and an oval shadow, standing on the floor (above the Dock).

@@ -152,7 +152,7 @@ Output: `{"ok":true,"animal":0.9,"labels":[["dog",0.9]]}` or `{"ok":false,"reaso
 | `list_pets() → Pet[]` | |
 | `rename_pet(id, name)` / `remove_pet(id)` | |
 | `set_active_pet(id)` | |
-| `get_settings() / set_settings(patch)` | |
+| `get_settings() / set_settings(settings)` | set replaces the whole object; the frontend holds the full settings |
 
 ### Events (Rust → frontend)
 `idle-changed(bool)`, `visibility-changed(bool)`, `active-pet-changed(Pet)`, `settings-changed(Settings)`.
