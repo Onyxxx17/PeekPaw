@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { drop, hop, HOP_MS, next, step, type Pet, type World } from "./behavior.ts";
+import { drop, hop, HOP_MS, nap, next, step, wake, WAKE_MS, type Pet, type World } from "./behavior.ts";
 
 const world: World = { width: 1000, petWidth: 100, speed: 40 };
 const fixed = (v: number) => () => v;
@@ -115,4 +115,25 @@ test("higher drops bounce higher and more often", () => {
 
 test("a drop right at the floor just sits", () => {
   assert.equal(drop(pet({ kind: "walk", until: Infinity }), 300, 1, 0, fixed(0.5)).mode.kind, "sit");
+});
+
+test("a nap lasts until wake, then it stretches and sits", () => {
+  let p = nap(pet({ kind: "walk", until: 1000 }), world, 0);
+  for (let now = 0; now < 10 * 60_000; now += 1000) p = step(p, world, now, 1000, fixed(0.5));
+  assert.equal(p.mode.kind, "nap");
+  assert.equal(p.x, 500, "doesn't move while napping");
+  p = wake(p, 600_000);
+  assert.equal(p.mode.kind, "wake");
+  p = step(p, world, 600_000 + WAKE_MS, 16, fixed(0.5));
+  assert.equal(p.mode.kind, "sit");
+});
+
+test("a pet hidden mid-peek naps back on screen", () => {
+  const p = nap(pet({ kind: "peek", phase: "hide", side: -1, until: 5000 }, -50, 1), world, 0);
+  assert.equal(p.x, 50);
+});
+
+test("wake does nothing to a pet that isn't napping", () => {
+  const walking = pet({ kind: "walk", until: 1000 });
+  assert.equal(wake(walking, 0), walking);
 });

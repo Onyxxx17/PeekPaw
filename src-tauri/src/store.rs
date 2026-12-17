@@ -28,7 +28,7 @@ pub struct Pets {
 pub struct Settings {
     pub size: u32,
     pub speed: u32,
-    pub nap_minutes: u32,
+    pub nap_seconds: u32,
     pub sounds: bool,
     pub hotkey: bool,
     pub launch_at_login: bool,
@@ -37,7 +37,7 @@ pub struct Settings {
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { size: 120, speed: 40, nap_minutes: 2, sounds: false, hotkey: true, launch_at_login: false, visible: true }
+        Self { size: 120, speed: 40, nap_seconds: 120, sounds: false, hotkey: true, launch_at_login: false, visible: true }
     }
 }
 

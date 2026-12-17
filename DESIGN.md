@@ -79,7 +79,7 @@ One state machine, run in the overlay's frontend. Times are ranges; the pet pick
 ```
           ┌────────── click ──────────┐
           ▼                           │
- ┌──────┐ 3–8 s ┌──────┐ 2–5 s ┌──────┴┐
+ ┌──────┐ 6–16s ┌──────┐ 2–5 s ┌──────┴┐
  │ walk ├──────►│ sit  ├──────►│ walk  │   (may turn around first)
  └──┬───┘       └──┬───┘       └───────┘
     │ reaches edge │ 1 in 6
@@ -105,6 +105,7 @@ One state machine, run in the overlay's frontend. Times are ranges; the pet pick
 | hop | squash → stretch up ~30 px → squash on land; 3–5 hearts float up and fade; squeak if sounds on |
 
 - **Floor** = top of the Dock if it's at the bottom, else the bottom of the visible screen area (`NSScreen.visibleFrame`).
+- Walks last 6–16 s, so the pet wanders across most of the screen; after sitting it turns back 1 time in 4.
 - Drag vs click: movement under 4 px between mouse down and up counts as a click.
 - `prefers-reduced-motion`: no bob or rock, hop without hearts, peeks still happen. Off by default otherwise.
 
@@ -157,13 +158,13 @@ Output: `{"ok":true,"animal":0.9,"facing":"left","labels":[["dog",0.9]]}` or `{"
 | `get_settings() / set_settings(settings)` | set replaces the whole object; the frontend holds the full settings |
 
 ### Events (Rust → frontend)
-`idle-changed(bool)`, `visibility-changed(bool)`, `active-pet-changed(Pet)`, `settings-changed(Settings)`.
+`idle-changed(bool)` (plus `is_napping()` for an overlay that loads mid-nap), `visibility-changed(bool)`, `active-pet-changed(Pet)`, `settings-changed(Settings)`.
 
 ### Storage
 App data dir (`~/Library/Application Support/com.peekpaw.app/`):
 ```
 pets.json        [{ "id", "name", "createdAt", "flipped" }], plus activeId
-settings.json    { size, speed, napMinutes, sounds, hotkey, launchAtLogin, visible }
+settings.json    { size, speed, napSeconds, sounds, hotkey, launchAtLogin, visible }
 pets/<id>/cutout.png
 ```
 The original photo is not kept. Writes go to a temp file then rename, so a crash can't corrupt the file.

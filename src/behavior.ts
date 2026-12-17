@@ -10,6 +10,9 @@ export type Mode =
   // Clicked: squash, jump, land, then carry on with what it was doing.
   | { kind: "hop"; until: number; prev: Mode }
   // Dropped: `h` px above the floor, `vy` px/s upwards; bounces until the impact is too soft.
+  | { kind: "nap"; until: number }
+  // Back from a nap: a slow stretch, then sit.
+  | { kind: "wake"; until: number }
   | { kind: "fall"; h: number; vy: number; impactAt: number; impactSpeed: number; until: number }
   // Peek: walk off the `side` edge, stay hidden, come back until half visible, look around, then walk in.
   | { kind: "peek"; phase: "out" | "hide" | "in" | "look"; side: Dir; until: number };
@@ -21,6 +24,7 @@ export type World = { width: number; petWidth: number; speed: number };
 
 export const TURN_MS = 250;
 export const HOP_MS = 450;
+export const WAKE_MS = 900;
 const HOP_HEIGHT = 30;
 const GRAVITY = 2400; // px/s²
 const BOUNCE = 0.5; // share of speed kept on impact: each bounce reaches a quarter of the last height
@@ -35,7 +39,7 @@ function enter(pet: Pet, mode: Mode, now: number): Pet {
 }
 
 function startWalk(pet: Pet, now: number, rand: () => number): Pet {
-  return enter(pet, { kind: "walk", until: now + between(rand, 3000, 8000) }, now);
+  return enter(pet, { kind: "walk", until: now + between(rand, 6000, 16000) }, now);
 }
 
 function startPeek(pet: Pet, side: Dir, now: number): Pet {
@@ -55,6 +59,18 @@ export function drop(pet: Pet, x: number, h: number, now: number, rand: () => nu
   return enter(pet, { kind: "fall", h, vy: 0, impactAt: -Infinity, impactSpeed: 0, until: Infinity }, now);
 }
 
+/** The user went idle: settle down on screen (a hidden or falling pet naps where it would land). */
+export function nap(pet: Pet, world: World, now: number): Pet {
+  const half = world.petWidth / 2;
+  const x = Math.min(Math.max(pet.x, half), world.width - half);
+  return enter({ ...pet, x }, { kind: "nap", until: Infinity }, now);
+}
+
+/** The user is back. */
+export function wake(pet: Pet, now: number): Pet {
+  return pet.mode.kind === "nap" ? enter(pet, { kind: "wake", until: now + WAKE_MS }, now) : pet;
+}
+
 /** What comes after a mode that has run its course. */
 export function next(pet: Pet, world: World, now: number, rand: () => number): Pet {
   const m = pet.mode;
@@ -64,7 +80,7 @@ export function next(pet: Pet, world: World, now: number, rand: () => number): P
     case "sit": {
       const r = rand();
       if (r < 1 / 6) return startPeek(pet, nearestSide(pet, world), now);
-      if (r < 1 / 6 + 0.4) return enter(pet, { kind: "turn", until: now + TURN_MS }, now);
+      if (r < 1 / 6 + 0.25) return enter(pet, { kind: "turn", until: now + TURN_MS }, now);
       return startWalk(pet, now, rand);
     }
     case "turn":
@@ -72,6 +88,9 @@ export function next(pet: Pet, world: World, now: number, rand: () => number): P
     case "hop":
       // Resume what it was doing, with the same time left.
       return { ...pet, mode: { ...m.prev, until: m.prev.until + HOP_MS } as Mode, since: now };
+    case "nap":
+      return pet; // only `wake` ends a nap
+    case "wake":
     case "fall":
       return enter(pet, { kind: "sit", until: now + between(rand, 2000, 5000) }, now);
     case "peek":
@@ -144,6 +163,17 @@ export function pose(pet: Pet, now: number, reducedMotion: boolean) {
     if (p < 0.15 || p > 0.85) return { lift: 0, rotate: 0, scaleX: 1.08, scaleY: 0.88, flip: false };
     const air = (p - 0.15) / 0.7;
     return { lift: 4 * air * (1 - air) * HOP_HEIGHT, rotate: 0, scaleX: 0.96, scaleY: 1.06, flip: false };
+  }
+  if (m.kind === "nap") {
+    // Settled lower, slow deep breaths (5 s).
+    const deep = reducedMotion ? 0 : 0.015 * (1 - Math.cos((t / 5) * Math.PI * 2));
+    return { lift: 0, rotate: 0, scaleX: 1.04, scaleY: 0.92 + deep, flip: false };
+  }
+  if (m.kind === "wake") {
+    // Stretch tall, then ease back to normal.
+    const p = Math.min(t * 1000, WAKE_MS) / WAKE_MS;
+    const s = Math.sin(p * Math.PI);
+    return { lift: 0, rotate: 0, scaleX: 1 - 0.05 * s, scaleY: 0.92 + 0.08 * p + 0.08 * s, flip: false };
   }
   if (m.kind === "fall") {
     // Harder landings squash more: up to 30% at ~2000 px/s (a drop from most of the screen).

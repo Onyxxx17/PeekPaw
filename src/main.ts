@@ -1,8 +1,9 @@
 // Overlay: the active pet drawn as a die-cut sticker on the floor of a transparent, click-through window.
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import { appDataDir, join } from "@tauri-apps/api/path";
 import { cursorPosition, getCurrentWindow, primaryMonitor } from "@tauri-apps/api/window";
-import { drop, hop, isMoving, pose, step, type Pet, type World } from "./behavior.ts";
+import { drop, hop, isMoving, nap, pose, step, wake, type Pet, type World } from "./behavior.ts";
 
 type Pets = { pets: { id: string; flipped: boolean }[]; activeId: string | null };
 type Settings = { size: number; speed: number };
@@ -11,6 +12,8 @@ const OUTLINE = 2;
 const FLOOR_GAP = 6; // room under the feet for the shadow
 const DRAG_THRESHOLD = 4;
 const HEART_MS = 1200;
+const Z_MS = 3000;
+const Z_EVERY_MS = 1600;
 const IDLE_FRAME_MS = 100; // sitting/hidden only breathe: 10 fps is plenty and keeps CPU low
 
 const win = getCurrentWindow();
@@ -31,6 +34,7 @@ let sticker: { canvas: HTMLCanvasElement; alpha: Uint8ClampedArray; w: number; h
 // While held, the pet follows the cursor instead of its behavior. x = centre, y = feet.
 let drag: { x: number; y: number; dx: number; dy: number; startX: number; startY: number; moved: boolean; swing: number } | null = null;
 let hearts: { x: number; y: number; vx: number; size: number; born: number }[] = [];
+let zs: { x: number; y: number; born: number }[] = [];
 let ignoring = true;
 
 const floorY = () => height - FLOOR_GAP;
@@ -128,6 +132,20 @@ function draw(now: number) {
     drawHeart(h.x + h.vx * t, h.y - 50 * t, h.size);
   }
   ctx.globalAlpha = 1;
+
+  // Zzz drift up and to the side, growing as they fade.
+  zs = zs.filter((z) => now - z.born < Z_MS);
+  ctx.fillStyle = "#1F2A36";
+  ctx.lineWidth = 3;
+  ctx.lineJoin = "round";
+  for (const z of zs) {
+    const t = (now - z.born) / Z_MS;
+    ctx.globalAlpha = t < 0.15 ? t / 0.15 : 1 - (t - 0.15) / 0.85;
+    ctx.font = `700 ${Math.round(12 + 8 * t)}px system-ui`;
+    ctx.strokeText("z", z.x + 16 * t, z.y - 45 * t);
+    ctx.fillText("z", z.x + 16 * t, z.y - 45 * t);
+  }
+  ctx.globalAlpha = 1;
 }
 
 /** True over a visible pixel of the sticker, so transparent corners never eat clicks. Ignores the small bob and rock. */
@@ -147,6 +165,9 @@ function overPet(x: number, y: number) {
 let last = 0;
 function tick(now: number) {
   if (sticker && !drag) pet = step(pet, world(), now, Math.min(now - last, IDLE_FRAME_MS), rand);
+  if (sticker && pet.mode.kind === "nap" && now - (zs[zs.length - 1]?.born ?? 0) > Z_EVERY_MS) {
+    zs.push({ x: pet.x + facing * sticker.w * 0.25, y: floorY() - sticker.h * 0.85, born: now });
+  }
   last = now;
   draw(now);
   if (isMoving(pet) || drag || hearts.length) requestAnimationFrame(tick);
@@ -232,6 +253,12 @@ async function init() {
   await loadSettingsAndSticker();
   const now = performance.now();
   pet = { x: width / 2, dir: 1, mode: { kind: "sit", until: now + 1500 }, since: now };
+
+  await listen<boolean>("idle-changed", ({ payload: idle }) => {
+    const now = performance.now();
+    pet = idle ? nap(pet, world(), now) : wake(pet, now);
+  });
+  if (await invoke<boolean>("is_napping")) pet = nap(pet, world(), performance.now());
 
   await win.setIgnoreCursorEvents(true);
   await win.show();

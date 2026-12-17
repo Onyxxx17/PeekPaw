@@ -1,3 +1,4 @@
+mod idle; // macOS only, like the app (PRD)
 pub mod store;
 
 use std::path::PathBuf;
@@ -57,6 +58,7 @@ pub fn run() {
             #[cfg(target_os = "macos")]
             app.set_activation_policy(tauri::ActivationPolicy::Accessory);
             app.manage(Mutex::new(Store::open(app.path().app_data_dir()?)));
+            idle::watch(app.handle().clone());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -66,7 +68,8 @@ pub fn run() {
             remove_pet,
             set_active_pet,
             get_settings,
-            set_settings
+            set_settings,
+            idle::is_napping
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
