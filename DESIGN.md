@@ -1,0 +1,174 @@
+# Peekpaw — DESIGN (draft v1)
+
+How it looks, how the pet behaves, and how the parts fit. Scope and "why" live in `PRD.md`.
+
+## 1. Look
+
+The pet is the product. The overlay has no chrome at all: just the pet, plus a few hearts or a "Zzz" now and then. The visual identity lives in three small places: the sticker treatment, the settings window and the menu bar icon.
+
+**The one bold idea: the pet is a die-cut sticker.** The cut-out gets a 2 px white outline that follows its shape and a soft oval shadow on the "floor" under it. The outline hides the rough edges of the Vision mask, and it makes the sticker look intentional rather than like a bad crop. Everything else stays quiet.
+
+**Settings is a sticker sheet.** Saved pets sit on a pale backing paper with a faint grid, like the liner a real sticker peels off. Adding a pet is an empty dashed "cut line" on that sheet.
+
+### Tokens
+
+| Name | Light | Dark | Use |
+|---|---|---|---|
+| `liner` | `#E9EEF2` | `#1B232B` | Window background (backing paper) |
+| `grid` | `#C9D4DE` | `#2C3742` | Backing-paper grid, dashed cut line, dividers |
+| `ink` | `#1F2A36` | `#E6EDF3` | Text, icons |
+| `tag` | `#F2B33D` | `#F2B33D` | Primary action, selected pet ring (brass collar tag) |
+| `blush` | `#F28CA8` | `#F28CA8` | Hearts, destructive hover |
+| `sticker` | `#FFFFFF` | `#FFFFFF` | Sticker outline (same in both themes) |
+
+Light/dark follows the macOS appearance.
+
+### Type
+- **Fredoka** (bundled, no network) for pet names and the window title only. Rounded, friendly, reads as "toy".
+- **System UI (SF Pro)** for every control and label, so the window still feels like a Mac app.
+- Scale: 13 px body, 15 px pet names, 22 px window title. Sentence case everywhere.
+
+### Settings window (~560 × 440, not resizable)
+
+```
+┌──────────────────────────────────────────────────────┐
+│  Peekpaw                                             │
+│ ┌──────────────────────────────────────────────────┐ │
+│ │ · · · · · · · · · · · · · · · · · · · · · · · ·  │ │  ← backing paper + grid
+│ │  ╭─────╮   ╭─────╮   ┌ ─ ─ ─ ┐                   │ │
+│ │  │ 🐶  │   │ 🐱  │     Drop a                    │ │  ← stickers, active one
+│ │  ╰─────╯   ╰─────╯   │ photo │                   │ │    has a `tag` ring
+│ │   Mochi     Tofu      └ ─ ─ ─ ┘                  │ │
+│ └──────────────────────────────────────────────────┘ │
+│  Size          ○───●────────   Speed  ○──●──────     │
+│  Nap after     [2 min ▾]                             │
+│  Sounds        [ off ]      Hotkey ⌥⌘P  [ on ]       │
+│  Launch at login [ off ]                             │
+└──────────────────────────────────────────────────────┘
+```
+
+- Left aligned. The sticker sheet takes the top half; plain native-style controls below.
+- Click a sticker → it becomes the active pet. Double-click the name → rename. Right-click → Rename / Remove.
+- Dropping a photo on the dashed tile (or clicking it to pick a file) starts the add flow. While Vision works, the tile shows the photo dimmed with a slow scissor-cut dash animation around it; then the sticker "peels" into place. This is the one orchestrated motion moment in the window.
+- Every change saves immediately. No Save button.
+
+### Copy
+
+| Moment | Text |
+|---|---|
+| Empty sheet | "Drop a photo of your pet here." |
+| Working | "Cutting out your pet…" |
+| Not an animal | "No animal found in this photo. Try one where your pet is clearly in view." |
+| Cut-out failed | "Couldn't separate your pet from the background. Try a photo with a plainer background." |
+| Remove confirm | "Remove Mochi? This deletes the sticker." → **Remove** / Cancel |
+
+### Menu bar
+Monochrome template icon (paw print). Menu:
+```
+Hide Mochi            ⌥⌘P   (or "Show Mochi")
+Pets                   ▸     ✓ Mochi / Tofu
+Settings…             ⌘,
+Quit Peekpaw          ⌘Q
+```
+No Dock icon (`ActivationPolicy::Accessory`).
+
+## 2. Behavior
+
+One state machine, run in the overlay's frontend. Times are ranges; the pet picks a random value each time.
+
+```
+          ┌────────── click ──────────┐
+          ▼                           │
+ ┌──────┐ 3–8 s ┌──────┐ 2–5 s ┌──────┴┐
+ │ walk ├──────►│ sit  ├──────►│ walk  │   (may turn around first)
+ └──┬───┘       └──┬───┘       └───────┘
+    │ reaches edge │ 1 in 6
+    ▼              ▼
+ ┌──────┐       ┌──────┐
+ │ peek │       │ peek │  slide off edge, wait 2–4 s, peek in, come back
+ └──────┘       └──────┘
+
+ any ── idle ≥ nap timeout ──► nap ── input ──► wake (stretch) ──► sit
+ any ── mouse down on pet ───► held ── release ──► fall ──► bounce ──► sit
+ any ── click (no drag) ─────► hop + hearts ──► previous state
+```
+
+| State | Motion (all procedural, on one image) |
+|---|---|
+| walk | x moves at `speed`; small vertical bob (sin, ~2 Hz) and ±3° rock; image flipped to face direction |
+| sit | still, slow breathing: scaleY 1.00↔1.02 over 3 s |
+| turn | quick squash (scaleX 0.85) then flip |
+| peek | walk off the left or right edge, pause hidden, slide back in until half visible, pause 1–2 s, then walk in |
+| nap | settles lower (scaleY 0.92), slower breathing, "Zzz" drifts up; snore every ~6 s if sounds on |
+| held | follows cursor, slight swing (rotation from horizontal cursor velocity) |
+| fall | gravity to floor, then 1–2 bounces with squash on impact |
+| hop | squash → stretch up ~30 px → squash on land; 3–5 hearts float up and fade; squeak if sounds on |
+
+- **Floor** = top of the Dock if it's at the bottom, else the bottom of the visible screen area (`NSScreen.visibleFrame`).
+- Drag vs click: movement under 4 px between mouse down and up counts as a click.
+- `prefers-reduced-motion`: no bob or rock, hop without hearts, peeks still happen. Off by default otherwise.
+
+## 3. Architecture
+
+```
+┌──────────────── Tauri app (one process) ────────────────┐
+│ Rust core                                               │
+│  • overlay + settings windows, tray menu                │
+│  • global hotkey (tauri-plugin-global-shortcut)         │
+│  • idle poll every 5 s (CGEventSourceSecondsSinceLast…) │
+│  • pets + settings on disk                              │
+│  • launch at login (tauri-plugin-autostart)             │
+│        │ spawns                                         │
+│        ▼                                                │
+│  peekpaw-vision (Swift sidecar CLI)                     │
+│   in: photo path, out dir                               │
+│   out: JSON on stdout + cutout.png                      │
+├──────────── commands ▲ │ events ────────────────────────┤
+│ Frontend (TypeScript + Canvas, Vite, no framework)      │
+│  overlay/   state machine + renderer                    │
+│  settings/  sticker sheet + controls                    │
+└─────────────────────────────────────────────────────────┘
+```
+
+### Why a Swift sidecar for Vision
+Vision is easiest from Swift. A ~60-line CLI that Tauri bundles as a sidecar is simpler to write and test than Objective-C bindings from Rust, and it can be run by hand: `peekpaw-vision photo.jpg out/`.
+
+It runs two requests:
+1. `VNClassifyImageRequest`: accept if any label in our animal list (dog, cat, bird, rabbit, hamster, …) scores ≥ 0.3. Starting threshold, tuned with real photos.
+2. `VNGenerateForegroundInstanceMaskRequest` (macOS 14+): mask the largest instance, crop to its bounds, save a PNG with alpha, longest side 512 px.
+
+Output: `{"ok":true,"labels":[["dog",0.91]]}` or `{"ok":false,"reason":"no_animal"|"no_subject"}`. The sticker outline and shadow are drawn at render time, not baked in, so size changes stay crisp.
+
+### Overlay window
+- One borderless, transparent, always-on-top window covering the main display. Not focusable, hidden from Mission Control, visible on all Spaces.
+- **Click-through:** the window ignores the mouse by default (`setIgnoreCursorEvents(true)`). The overlay polls the cursor position every 50 ms; when it is over a non-transparent pixel of the pet, it turns mouse events on, and when it leaves, it turns them off. It only calls Tauri when the state flips.
+- **CPU budget:** `requestAnimationFrame` only while moving (walk, peek, held, fall, hop). Sit and nap redraw at 10 fps. Hidden: the loop stops completely. Only the pet's dirty rectangle is cleared and redrawn.
+
+### Commands (frontend → Rust)
+| Command | Does |
+|---|---|
+| `add_pet(path) → Pet \| Error` | runs sidecar, stores result, makes it active |
+| `list_pets() → Pet[]` | |
+| `rename_pet(id, name)` / `remove_pet(id)` | |
+| `set_active_pet(id)` | |
+| `get_settings() / set_settings(patch)` | |
+
+### Events (Rust → frontend)
+`idle-changed(bool)`, `visibility-changed(bool)`, `active-pet-changed(Pet)`, `settings-changed(Settings)`.
+
+### Storage
+App data dir (`~/Library/Application Support/com.peekpaw.app/`):
+```
+pets.json        [{ "id", "name", "createdAt" }], plus activeId
+settings.json    { size, speed, napMinutes, sounds, hotkey, launchAtLogin, visible }
+pets/<id>/cutout.png
+```
+The original photo is not kept. Writes go to a temp file then rename, so a crash can't corrupt the file.
+
+Defaults: size 120 px tall (slider 60–240 px; about twice a Dock icon, tune once we see it on screen), speed 40 px/s, nap 2 min, sounds off, hotkey on, launch at login off.
+
+## 4. Risks to check early (spike before building on them)
+1. **Click-through polling** — confirm `cursorPosition()` + `setIgnoreCursorEvents` toggling feels instant and never eats a click. Fallback: a pet-sized window that moves instead of a full-screen overlay.
+2. **Focus stealing** — clicking the pet may activate Peekpaw and pull focus from the user's app. If so, use a non-activating `NSPanel` (e.g. the `tauri-nspanel` plugin).
+3. **Sidecar signing** — the Swift binary must be signed with the app for the `.dmg` to run on another Mac.
+4. **Classifier quality** — test with 10–20 real pet photos plus a few non-pets before tuning the threshold.
