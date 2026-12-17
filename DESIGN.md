@@ -134,10 +134,10 @@ One state machine, run in the overlay's frontend. Times are ranges; the pet pick
 Vision is easiest from Swift. A ~60-line CLI that Tauri bundles as a sidecar is simpler to write and test than Objective-C bindings from Rust, and it can be run by hand: `peekpaw-vision photo.jpg out/`.
 
 It runs two requests:
-1. `VNClassifyImageRequest`: accept if any label in our animal list (dog, cat, bird, rabbit, hamster, …) scores ≥ 0.3. Starting threshold, tuned with real photos.
+1. `VNClassifyImageRequest`: accept if the `animal` label scores ≥ 0.1. Tuned in Step 3 on 22 web photos: every non-pet scored 0, every real pet 0.11 or more. `animal` is Vision's umbrella label above dog, cat, bird, rabbit, …
 2. `VNGenerateForegroundInstanceMaskRequest` (macOS 14+): mask the largest instance, crop to its bounds, save a PNG with alpha, longest side 512 px.
 
-Output: `{"ok":true,"labels":[["dog",0.91]]}` or `{"ok":false,"reason":"no_animal"|"no_subject"}`. The sticker outline and shadow are drawn at render time, not baked in, so size changes stay crisp.
+Output: `{"ok":true,"animal":0.9,"labels":[["dog",0.9]]}` or `{"ok":false,"reason":"no_animal"|"no_subject"|"unreadable"|"error",...}`. The sticker outline and shadow are drawn at render time, not baked in, so size changes stay crisp.
 
 ### Overlay window
 - One borderless, transparent, always-on-top window covering the main display's work area (menu bar and Dock excluded, so its bottom edge is the floor). Not focusable, visible on all Spaces except full-screen apps' Spaces.
@@ -172,4 +172,4 @@ Defaults: size 120 px tall (slider 60–240 px; about twice a Dock icon, tune on
 1. **Click-through polling** — checked in Step 2: `cursorPosition()` + `setIgnoreCursorEvents` toggling works and never eats a click. ✅ Fallback if it regresses: a pet-sized window that moves instead of a full-screen overlay.
 2. **Focus stealing** — checked in Step 2: clicking the pet keeps focus in the user's app. ✅
 3. **Sidecar signing** — the Swift binary must be signed with the app for the `.dmg` to run on another Mac.
-4. **Classifier quality** — test with 10–20 real pet photos plus a few non-pets before tuning the threshold.
+4. **Classifier quality** — checked in Step 3 on web photos ✅. Known misses: a dog skeleton passes; stuffed toys and animal sculptures are rejected. Re-run `scripts/vision-check.sh` with the user's own photos.

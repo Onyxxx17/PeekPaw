@@ -22,3 +22,9 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Swift sidecar build output (pnpm vision)
+/src-tauri/binaries
+
+# Local test photos and results
+/testdata

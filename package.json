@@ -7,7 +7,8 @@
     "dev": "vite",
     "build": "tsc && vite build",
     "preview": "vite preview",
-    "tauri": "tauri"
+    "tauri": "tauri",
+    "vision": "mkdir -p src-tauri/binaries && swiftc -O vision/main.swift -o src-tauri/binaries/peekpaw-vision-aarch64-apple-darwin"
   },
   "dependencies": {
     "@tauri-apps/api": "^2"
