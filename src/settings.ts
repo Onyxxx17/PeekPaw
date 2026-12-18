@@ -194,7 +194,11 @@ form.addEventListener("input", () => {
     launchAtLogin: f.launchAtLogin.checked,
   };
   document.querySelector("#size-value")!.textContent = `${settings.size} px`;
-  invoke("set_settings", { settings });
+  invoke("set_settings", { settings }).catch(async () => {
+    // e.g. the login item couldn't be added: show what actually stuck
+    settings = await invoke<Settings>("get_settings");
+    fillControls();
+  });
 });
 
 async function init() {

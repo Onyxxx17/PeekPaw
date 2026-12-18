@@ -4,9 +4,10 @@ import { listen } from "@tauri-apps/api/event";
 import { appDataDir, join } from "@tauri-apps/api/path";
 import { cursorPosition, getCurrentWindow, primaryMonitor } from "@tauri-apps/api/window";
 import { drop, hop, isMoving, nap, pose, step, wake, type Pet, type World } from "./behavior.ts";
+import { snore, squeak } from "./sounds.ts";
 
 type Pets = { pets: { id: string; flipped: boolean }[]; activeId: string | null };
-type Settings = { size: number; speed: number; visible: boolean };
+type Settings = { size: number; speed: number; sounds: boolean; visible: boolean };
 
 const OUTLINE = 2;
 const FLOOR_GAP = 6; // room under the feet for the shadow
@@ -14,6 +15,7 @@ const DRAG_THRESHOLD = 4;
 const HEART_MS = 1200;
 const Z_MS = 3000;
 const Z_EVERY_MS = 1600;
+const SNORE_EVERY_MS = 6000;
 const IDLE_FRAME_MS = 100; // sitting/hidden only breathe: 10 fps is plenty and keeps CPU low
 
 const win = getCurrentWindow();
@@ -26,6 +28,8 @@ let height = 0;
 let origin = { x: 0, y: 0 }; // window top-left in physical screen pixels
 let scale = 1;
 let speed = 40;
+let sounds = false;
+let lastSnore = 0;
 
 let pet: Pet = { x: 0, dir: 1, mode: { kind: "sit", until: 0 }, since: 0 };
 let photoFacing: 1 | -1 = 1; // -1 when the photo faces left
@@ -170,6 +174,10 @@ function tick(now: number) {
   if (sticker && pet.mode.kind === "nap" && now - (zs[zs.length - 1]?.born ?? 0) > Z_EVERY_MS) {
     zs.push({ x: pet.x + facing * sticker.w * 0.25, y: floorY() - sticker.h * 0.85, born: now });
   }
+  if (sounds && sticker && pet.mode.kind === "nap" && now - lastSnore > SNORE_EVERY_MS) {
+    lastSnore = now;
+    snore();
+  }
   last = now;
   draw(now);
   if (isMoving(pet) || drag || hearts.length) requestAnimationFrame(tick);
@@ -218,6 +226,7 @@ canvas.addEventListener("pointerup", () => {
   } else if (pet.mode.kind !== "fall") {
     pet = hop(pet, now);
     spawnHearts(now);
+    if (sounds) squeak();
   }
   drag = null;
 });
@@ -230,6 +239,7 @@ canvas.addEventListener("contextmenu", (e) => {
 async function loadSettingsAndSticker(): Promise<void> {
   const [{ pets, activeId }, settings] = await Promise.all([invoke<Pets>("list_pets"), invoke<Settings>("get_settings")]);
   speed = settings.speed;
+  sounds = settings.sounds;
   visible = settings.visible;
   if (!activeId) {
     sticker = null; // no pets yet (or the last one was removed): nothing on screen

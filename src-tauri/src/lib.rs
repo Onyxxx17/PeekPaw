@@ -6,6 +6,7 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 use store::{Pet, Pets, Settings, Store};
 use tauri::{AppHandle, Emitter, Manager, State};
+use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
 
 type AppStore = Mutex<Store>;
@@ -139,13 +140,15 @@ fn get_settings(store: State<AppStore>) -> Settings {
 /// Visibility belongs to the hotkey and menu, so a settings window opened earlier can't undo a hide.
 #[tauri::command]
 fn set_settings(settings: Settings, app: AppHandle, store: State<AppStore>) -> Result<(), String> {
-    let hotkey_changed = {
-        let mut store = store.lock().unwrap();
-        let (hotkey_was, visible) = (store.settings.hotkey, store.settings.visible);
-        store.set_settings(Settings { visible, ..settings })?;
-        store.settings.hotkey != hotkey_was
-    };
-    if hotkey_changed {
+    let was = store.lock().unwrap().settings.clone();
+    // Login item first, so a failure leaves the switch off rather than lying.
+    if settings.launch_at_login != was.launch_at_login {
+        let login = app.autolaunch();
+        let result = if settings.launch_at_login { login.enable() } else { login.disable() };
+        result.map_err(|e| e.to_string())?;
+    }
+    store.lock().unwrap().set_settings(Settings { visible: was.visible, ..settings.clone() })?;
+    if settings.hotkey != was.hotkey {
         let shortcuts = app.global_shortcut();
         let _ = if settings.hotkey { shortcuts.register(hide_hotkey()) } else { shortcuts.unregister(hide_hotkey()) };
     }
@@ -164,6 +167,8 @@ pub fn run() {
             app.manage(Mutex::new(Store::open(app.path().app_data_dir()?)));
             idle::watch(app.handle().clone());
             tray::create(app.handle())?;
+            // Login item: a LaunchAgent plist, which needs no Automation permission (AppleScript would).
+            app.handle().plugin(tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, None))?;
             app.handle().plugin(
                 tauri_plugin_global_shortcut::Builder::new()
                     .with_handler(|app, shortcut, event| {

@@ -120,7 +120,7 @@ One state machine, run in the overlay's frontend. Times are ranges; the pet pick
 │  • global hotkey (tauri-plugin-global-shortcut)         │
 │  • idle poll every 5 s (CGEventSourceSecondsSinceLast…) │
 │  • pets + settings on disk                              │
-│  • launch at login (tauri-plugin-autostart)             │
+│  • launch at login (tauri-plugin-autostart, LaunchAgent)│
 │        │ spawns                                         │
 │        ▼                                                │
 │  peekpaw-vision (Swift sidecar CLI)                     │
@@ -128,10 +128,12 @@ One state machine, run in the overlay's frontend. Times are ranges; the pet pick
 │   out: JSON on stdout + cutout.png                      │
 ├──────────── commands ▲ │ events ────────────────────────┤
 │ Frontend (TypeScript + Canvas, Vite, no framework)      │
-│  overlay/   state machine + renderer                    │
+│  overlay/   state machine + renderer + Web Audio sounds │
 │  settings/  sticker sheet + controls                    │
 └─────────────────────────────────────────────────────────┘
 ```
+
+Sounds are synthesized with Web Audio (`src/sounds.ts`), so there are no audio files to ship or license. Launch at login uses a LaunchAgent plist rather than the AppleScript login item, which would ask for Automation permission.
 
 ### Why a Swift sidecar for Vision
 Vision is easiest from Swift. A ~60-line CLI that Tauri bundles as a sidecar is simpler to write and test than Objective-C bindings from Rust, and it can be run by hand: `peekpaw-vision photo.jpg out/`.

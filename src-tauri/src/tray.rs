@@ -26,16 +26,19 @@ pub fn refresh(app: &AppHandle) {
 }
 
 pub fn menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
-    let store = app.state::<AppStore>();
-    let store = store.lock().unwrap();
-    let active = store.pets.pets.iter().find(|p| Some(&p.id) == store.pets.active_id.as_ref());
+    // Copy out and release the store before building items: menu items are made on the main
+    // thread, and a main-thread command waiting on the store would deadlock (after add_pet).
+    let (pets, active_id, visible) = {
+        let store = app.state::<AppStore>();
+        let store = store.lock().unwrap();
+        (store.pets.pets.clone(), store.pets.active_id.clone(), store.settings.visible)
+    };
+    let active = pets.iter().find(|p| Some(&p.id) == active_id.as_ref());
     let name = active.map_or("Peekpaw", |p| p.name.as_str());
-    let toggle_label = if store.settings.visible { format!("Hide {name}") } else { format!("Show {name}") };
+    let toggle_label = if visible { format!("Hide {name}") } else { format!("Show {name}") };
     let toggle = MenuItem::with_id(app, "toggle", toggle_label, active.is_some(), Some("Alt+Cmd+P"))?;
 
-    let pet_items = store
-        .pets
-        .pets
+    let pet_items = pets
         .iter()
         .map(|p| CheckMenuItem::with_id(app, format!("pet:{}", p.id), &p.name, true, Some(p) == active, None::<&str>))
         .collect::<tauri::Result<Vec<_>>>()?;
