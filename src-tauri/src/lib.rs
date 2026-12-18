@@ -75,13 +75,42 @@ fn show_pet_menu(window: tauri::Window) -> Result<(), String> {
     window.popup_menu(&menu).map_err(|e| e.to_string())
 }
 
+// Panels may take clicks without activating the app: the full-screen app stays in front.
+// can_become_key_window must be true: Step 2's panel had it false and the webview stopped getting clicks.
+#[cfg(target_os = "macos")]
+tauri_nspanel::tauri_panel! {
+    panel!(OverlayPanel {
+        config: {
+            can_become_key_window: true,
+            is_floating_panel: true
+        }
+    })
+}
+
+/// Plain windows never show on other apps' full-screen Spaces; a non-activating panel does.
+#[cfg(target_os = "macos")]
+fn make_overlay_panel(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
+    use tauri_nspanel::{CollectionBehavior, PanelLevel, StyleMask, WebviewWindowExt};
+    let window = app.get_webview_window("overlay").ok_or("no overlay window")?;
+    let panel = window.to_panel::<OverlayPanel>()?;
+    panel.add_style_mask(StyleMask::empty().nonactivating_panel().into()).map_err(|e| format!("{e:?}"))?;
+    panel.set_hides_on_deactivate(false);
+    panel.set_level(PanelLevel::Floating.value());
+    panel.set_collection_behavior(
+        CollectionBehavior::new().can_join_all_spaces().full_screen_auxiliary().stationary().ignores_cycle().into(),
+    );
+    Ok(())
+}
+
 fn hide_hotkey() -> Shortcut {
     Shortcut::new(Some(Modifiers::ALT | Modifiers::SUPER), Code::KeyP)
 }
 
 #[tauri::command]
 async fn add_pet(path: PathBuf, app: AppHandle, store: State<'_, AppStore>) -> Result<Pet, String> {
-    let pet = store.lock().unwrap().add_pet(&sidecar()?, &path)?;
+    let dir = store.lock().unwrap().dir.clone();
+    let pet = store::cut_out(&dir, &sidecar()?, &path)?; // unlocked: the window stays responsive meanwhile
+    let pet = store.lock().unwrap().insert_pet(pet)?;
     pets_changed(&app);
     Ok(pet)
 }
@@ -92,9 +121,10 @@ async fn add_pet_bytes(request: tauri::ipc::Request<'_>, app: AppHandle, store: 
     let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else { return Err("error".into()) };
     let tmp = std::env::temp_dir().join(format!("peekpaw-photo-{}", std::process::id()));
     std::fs::write(&tmp, bytes).map_err(|e| e.to_string())?;
-    let result = store.lock().unwrap().add_pet(&sidecar()?, &tmp);
+    let dir = store.lock().unwrap().dir.clone();
+    let result = store::cut_out(&dir, &sidecar()?, &tmp);
     let _ = std::fs::remove_file(&tmp);
-    let pet = result?;
+    let pet = store.lock().unwrap().insert_pet(result?)?;
     pets_changed(&app);
     Ok(pet)
 }
@@ -158,15 +188,24 @@ fn set_settings(settings: Settings, app: AppHandle, store: State<AppStore>) -> R
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    #[cfg(target_os = "macos")]
+    let builder = builder.plugin(tauri_nspanel::init());
+    builder
         .on_menu_event(tray::on_menu_event)
         .setup(|app| {
             // Desktop pet: menu bar app, no Dock icon.
             #[cfg(target_os = "macos")]
             app.set_activation_policy(tauri::ActivationPolicy::Accessory);
+            #[cfg(target_os = "macos")]
+            make_overlay_panel(app.handle())?;
             app.manage(Mutex::new(Store::open(app.path().app_data_dir()?)));
             idle::watch(app.handle().clone());
             tray::create(app.handle())?;
+            // First launch: nothing on screen yet and the menu bar icon may hide behind the notch, so show where to start.
+            if app.state::<AppStore>().lock().unwrap().pets.pets.is_empty() {
+                open_settings(app.handle());
+            }
             // Login item: a LaunchAgent plist, which needs no Automation permission (AppleScript would).
             app.handle().plugin(tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, None))?;
             app.handle().plugin(

@@ -1,10 +1,14 @@
 // Squeak and snore, synthesized with Web Audio: no sound files to ship or license.
 
 let audio: AudioContext | null = null;
+let sleepTimer = 0;
 
 function context() {
   audio ??= new AudioContext();
   if (audio.state === "suspended") audio.resume();
+  // A running context keeps the audio thread busy even in silence; suspend once the sound is over.
+  clearTimeout(sleepTimer);
+  sleepTimer = setTimeout(() => audio?.suspend(), 3000);
   return audio;
 }
 

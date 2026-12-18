@@ -42,7 +42,7 @@ impl Default for Settings {
 }
 
 pub struct Store {
-    dir: PathBuf,
+    pub dir: PathBuf,
     pub pets: Pets,
     pub settings: Settings,
 }
@@ -58,23 +58,16 @@ impl Store {
         self.dir.join("pets").join(id).join("cutout.png")
     }
 
-    /// Runs the Vision sidecar on `photo`. On rejection returns its reason: `no_animal`, `no_subject`, `unreadable` or `error`.
+    /// Runs the Vision sidecar on `photo` and saves the pet. On rejection returns its reason: `no_animal`, `no_subject`, `unreadable` or `error`.
     pub fn add_pet(&mut self, sidecar: &Path, photo: &Path) -> Result<Pet, String> {
-        let created_at = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_millis() as u64;
-        let id = format!("{created_at:x}");
-        let pet_dir = self.dir.join("pets").join(&id);
+        let pet = cut_out(&self.dir, sidecar, photo)?;
+        self.insert_pet(pet)
+    }
 
-        let output = Command::new(sidecar).arg(photo).arg(&pet_dir).output().map_err(|e| format!("error: {e}"))?;
-        let result: serde_json::Value = serde_json::from_slice(&output.stdout).map_err(|_| "error".to_string())?;
-        if result["ok"] != true {
-            let _ = fs::remove_dir_all(&pet_dir);
-            return Err(result["reason"].as_str().unwrap_or("error").to_string());
-        }
-
-        let flipped = result["facing"] == "left";
-        let pet = Pet { id: id.clone(), name: "New pet".into(), created_at, flipped };
+    /// Saves a pet made by `cut_out` and makes it active.
+    pub fn insert_pet(&mut self, pet: Pet) -> Result<Pet, String> {
         self.pets.pets.push(pet.clone());
-        self.pets.active_id = Some(id);
+        self.pets.active_id = Some(pet.id.clone());
         self.save_pets()?;
         Ok(pet)
     }
@@ -137,6 +130,21 @@ fn save<T: Serialize>(path: &Path, value: &T) -> Result<(), String> {
     let tmp = path.with_extension("json.tmp");
     fs::write(&tmp, serde_json::to_vec_pretty(value).unwrap()).map_err(|e| e.to_string())?;
     fs::rename(&tmp, path).map_err(|e| e.to_string())
+}
+
+/// The slow half of adding a pet (the sidecar takes a second or two): needs no `Store`, so callers run it without holding the store lock.
+pub fn cut_out(dir: &Path, sidecar: &Path, photo: &Path) -> Result<Pet, String> {
+    let created_at = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_millis() as u64;
+    let id = format!("{created_at:x}");
+    let pet_dir = dir.join("pets").join(&id);
+
+    let output = Command::new(sidecar).arg(photo).arg(&pet_dir).output().map_err(|e| format!("error: {e}"))?;
+    let result: serde_json::Value = serde_json::from_slice(&output.stdout).map_err(|_| "error".to_string())?;
+    if result["ok"] != true {
+        let _ = fs::remove_dir_all(&pet_dir);
+        return Err(result["reason"].as_str().unwrap_or("error").to_string());
+    }
+    Ok(Pet { id, name: "New pet".into(), created_at, flipped: result["facing"] == "left" })
 }
 
 #[cfg(test)]

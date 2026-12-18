@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { drop, hop, HOP_MS, nap, next, step, wake, WAKE_MS, type Pet, type World } from "./behavior.ts";
+import { drop, hop, HOP_MS, isStill, nap, next, step, wake, WAKE_MS, type Pet, type World } from "./behavior.ts";
 
 const world: World = { width: 1000, petWidth: 100, speed: 40 };
 const fixed = (v: number) => () => v;
@@ -136,4 +136,12 @@ test("a pet hidden mid-peek naps back on screen", () => {
 test("wake does nothing to a pet that isn't napping", () => {
   const walking = pet({ kind: "walk", until: 1000 });
   assert.equal(wake(walking, 0), walking);
+});
+
+test("only poses with nothing to animate count as still (the overlay stops drawing for them)", () => {
+  assert.ok(isStill(pet({ kind: "sit", until: 1000 })));
+  assert.ok(isStill(nap(pet({ kind: "sit", until: 1000 }), world, 0)));
+  assert.ok(!isStill(pet({ kind: "walk", until: 1000 })));
+  assert.ok(!isStill(wake(nap(pet({ kind: "sit", until: 1000 }), world, 0), 0)));
+  assert.ok(!isStill(pet({ kind: "peek", phase: "out", side: 1, until: 1000 })));
 });

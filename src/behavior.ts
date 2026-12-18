@@ -153,9 +153,15 @@ export function isMoving(pet: Pet) {
 }
 
 /** Procedural pose for drawing: vertical lift, rotation (rad), scale around the feet, and whether to mirror `dir`. */
+/** Nothing to animate frame by frame: the overlay draws once and breathes with CSS. */
+export function isStill(pet: Pet) {
+  const m = pet.mode;
+  return m.kind === "sit" || m.kind === "nap" || (m.kind === "peek" && (m.phase === "hide" || m.phase === "look"));
+}
+
+/** Breathing for still poses is a CSS animation in the overlay, so these poses don't change over time. */
 export function pose(pet: Pet, now: number, reducedMotion: boolean) {
   const t = (now - pet.since) / 1000;
-  const breathe = 1 + 0.01 * (1 - Math.cos((t / 3) * Math.PI * 2)); // 1.00 ↔ 1.02 over 3 s
   const m = pet.mode;
   if (m.kind === "hop") {
     // 0–15% squash, 15–85% in the air (stretched), 85–100% land squash.
@@ -165,9 +171,8 @@ export function pose(pet: Pet, now: number, reducedMotion: boolean) {
     return { lift: 4 * air * (1 - air) * HOP_HEIGHT, rotate: 0, scaleX: 0.96, scaleY: 1.06, flip: false };
   }
   if (m.kind === "nap") {
-    // Settled lower, slow deep breaths (5 s).
-    const deep = reducedMotion ? 0 : 0.015 * (1 - Math.cos((t / 5) * Math.PI * 2));
-    return { lift: 0, rotate: 0, scaleX: 1.04, scaleY: 0.92 + deep, flip: false };
+    // Settled lower.
+    return { lift: 0, rotate: 0, scaleX: 1.04, scaleY: 0.92, flip: false };
   }
   if (m.kind === "wake") {
     // Stretch tall, then ease back to normal.
@@ -190,5 +195,5 @@ export function pose(pet: Pet, now: number, reducedMotion: boolean) {
     const p = Math.min(t * 1000, TURN_MS) / TURN_MS;
     return { lift: 0, rotate: 0, scaleX: 1 - 0.15 * Math.sin(p * Math.PI), scaleY: 1, flip: p > 0.5 };
   }
-  return { lift: 0, rotate: 0, scaleX: 1, scaleY: reducedMotion ? 1 : breathe, flip: false };
+  return { lift: 0, rotate: 0, scaleX: 1, scaleY: 1, flip: false };
 }

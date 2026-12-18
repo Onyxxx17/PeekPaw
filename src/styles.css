@@ -7,4 +7,53 @@ body {
 
 canvas {
   display: block;
+  position: absolute; /* moved under the pet by main.ts */
+  top: 0;
+  left: 0;
+  transform-origin: 50% calc(100% - 6px); /* the pet's feet (FLOOR_GAP above the bottom) */
+}
+
+/* Breathing while still runs in the compositor: no redraws (main.ts STILL_CHECK_MS). */
+.breathe {
+  animation: breathe 3s ease-in-out infinite;
+}
+
+.breathe-deep {
+  animation: breathe-deep 5s ease-in-out infinite;
+}
+
+@keyframes breathe {
+  50% {
+    scale: 1 1.02;
+  }
+}
+
+@keyframes breathe-deep {
+  50% {
+    scale: 1 1.033;
+  }
+}
+
+.z {
+  position: absolute;
+  pointer-events: none;
+  font: 700 12px system-ui;
+  color: #1f2a36;
+  -webkit-text-stroke: 3px #fff;
+  paint-order: stroke fill;
+  transform-origin: left bottom;
+  animation: z 3s linear forwards;
+}
+
+@keyframes z {
+  0% {
+    opacity: 0;
+  }
+  15% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(16px, -45px) scale(1.67);
+  }
 }

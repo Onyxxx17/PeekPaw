@@ -98,7 +98,7 @@ One state machine, run in the overlay's frontend. Times are ranges; the pet pick
 | State | Motion (all procedural, on one image) |
 |---|---|
 | walk | x moves at `speed`; small vertical bob (sin, ~2 Hz) and ±3° rock; image flipped to face direction |
-| sit | still, slow breathing: scaleY 1.00↔1.02 over 3 s |
+| sit | still, slow breathing: scaleY 1.00↔1.02 over 3 s (CSS) |
 | turn | quick squash (scaleX 0.85) then flip |
 | peek | walk off the left or right edge, pause hidden, slide back in until half visible, pause 1–2 s, then walk in |
 | nap | settles lower (scaleY 0.92), slower breathing, "Zzz" drifts up; snore every ~6 s if sounds on |
@@ -147,10 +147,13 @@ It runs two requests:
 Output: `{"ok":true,"animal":0.9,"facing":"left","labels":[["dog",0.9]]}` or `{"ok":false,"reason":"no_animal"|"no_subject"|"unreadable"|"error",...}`. The sticker outline and shadow are drawn at render time, not baked in, so size changes stay crisp.
 
 ### Overlay window
-- One borderless, transparent, always-on-top window covering the main display's work area (menu bar and Dock excluded, so its bottom edge is the floor). Not focusable, visible on all Spaces except full-screen apps' Spaces.
-- Full-screen apps are out for v1: showing there needs an `NSPanel`, and the `tauri-nspanel` panel we tried in Step 2 stopped receiving clicks. Revisit with the v2 full-screen auto-hide work.
-- **Click-through:** the window ignores the mouse by default (`setIgnoreCursorEvents(true)`). The overlay polls the cursor position every 50 ms; when it is over a non-transparent pixel of the pet, it turns mouse events on, and when it leaves, it turns them off. It only calls Tauri when the state flips.
-- **CPU budget:** `requestAnimationFrame` only while moving (walk, peek, held, fall, hop). Sit and nap redraw at 10 fps. Hidden: the loop stops completely. Only the pet's dirty rectangle is cleared and redrawn.
+- One borderless, transparent, always-on-top window covering the main display's work area (menu bar and Dock excluded, so its bottom edge is the floor), visible on every Space including full-screen apps'.
+- It is a non-activating `NSPanel` (`tauri-nspanel`, floating level, can-join-all-Spaces + full-screen-auxiliary): plain windows never show on other apps' full-screen Spaces, and a non-activating panel takes clicks without bringing Peekpaw to the front. The panel must be allowed to become key: Step 2's panel wasn't, and its webview stopped getting clicks.
+- **Click-through:** the window ignores the mouse by default (`setIgnoreCursorEvents(true)`). The overlay polls the cursor position every 50 ms within 150 px of the pet (every 250 ms farther away); when it is over a non-transparent pixel of the pet, it turns mouse events on, and when it leaves, it turns them off. It only calls Tauri when the state flips.
+- **CPU budget:** `requestAnimationFrame` only while something animates (walk, turn, peek in/out, held, fall, hop, wake, hearts). Still poses (sit, nap, peek hide/look) are drawn once; their breathing is a CSS `scale` animation on the canvas and Zzz are CSS-animated elements, both run by the compositor. The loop then only checks the clock every 250 ms. Step 12 measured that even a 10 fps redraw of the small sticker cost ~8% CPU across the app and WebKit processes. Hidden: the loop stops completely.
+- The canvas is pet-sized and follows the pet (CSS transform), from above its head down to the floor; drawing code uses screen coordinates through the canvas transform.
+- **Screen changes:** the overlay re-reads the work area every 3 s and re-lays out when the Dock moves or hides or the resolution changes (re-baking the sticker if the scale factor changed).
+- **First launch:** with no pets, Settings opens on launch, since nothing is on screen yet and the menu bar icon may be hidden behind the notch.
 
 ### Commands (frontend → Rust)
 | Command | Does |
