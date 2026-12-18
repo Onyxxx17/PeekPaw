@@ -1,0 +1,350 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Peekpaw</title>
+<meta name="description" content="A photo of your pet becomes a die-cut sticker that walks, peeks and naps along the bottom of your Mac screen.">
+<style>
+  @font-face { font-family: "Fredoka"; src: url(fredoka-latin.woff2) format("woff2"); font-weight: 300 700; font-display: swap; }
+
+  /* App tokens (DESIGN.md §1). Stickers keep their colors in both themes, like the real thing. */
+  :root {
+    --desk: #D5DEE6; --liner: #E9EEF2; --grid: #C9D4DE; --cut: #9FB0BF; --scene: #DCE4EB;
+    --ink: #1F2A36; --ink-soft: #4A5866; --tag: #F2B33D; --tag-edge: #C98A1A; --blush: #F28CA8;
+    --sticker: #FFFFFF; --sticker-ink: #1F2A36;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --desk: #10161C; --liner: #1B232B; --grid: #2C3742; --cut: #4B5B6A; --scene: #232D37; --ink: #E6EDF3; --ink-soft: #A9B6C2; color-scheme: dark; }
+  }
+
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--desk); color: var(--ink); font: 17px/1.55 -apple-system, system-ui, sans-serif; }
+  a { color: inherit; }
+  :focus-visible { outline: 3px solid var(--tag); outline-offset: 4px; border-radius: 8px; }
+  h1, h2, h3 { font-family: "Fredoka", system-ui; margin: 0; }
+  p { margin: 0; }
+  img { display: block; max-width: 100%; height: auto; }
+
+  /* The sticker treatment: white die-cut outline, soft lift */
+  .sticker { filter: drop-shadow(4px 0 var(--sticker)) drop-shadow(-4px 0 var(--sticker)) drop-shadow(0 4px var(--sticker)) drop-shadow(0 -4px var(--sticker)) drop-shadow(0 8px 10px rgba(31, 42, 54, .25)); }
+  .sticker.thin { filter: drop-shadow(3px 0 var(--sticker)) drop-shadow(-3px 0 var(--sticker)) drop-shadow(0 3px var(--sticker)) drop-shadow(0 -3px var(--sticker)); }
+  .cut-type { color: var(--sticker-ink); -webkit-text-stroke: .17em var(--sticker); paint-order: stroke fill; filter: drop-shadow(0 4px 6px rgba(31, 42, 54, .2)); }
+
+  /* The page is one sticker sheet on a desk */
+  .desk { max-width: 1440px; margin: 0 auto; padding: 56px 64px 0; }
+  .sheet {
+    position: relative; overflow: hidden; border-radius: 22px; background-color: var(--liner);
+    background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+    background-size: 36px 36px; box-shadow: 0 2px 0 var(--cut), 0 20px 50px rgba(31, 42, 54, .12);
+  }
+  .sheet::after { /* the corner peeling up */
+    content: ""; position: absolute; right: 0; bottom: 0; width: 120px; height: 120px; border-top-left-radius: 22px;
+    background: linear-gradient(135deg, #F6F8FA 0%, #FFFFFF 48%, var(--desk) 50%); box-shadow: -6px -6px 14px rgba(31, 42, 54, .12);
+  }
+  .perf { margin: 0 32px; border: 0; border-top: 3px dashed var(--cut); }
+  .part { padding: 96px 56px 104px; }
+  h2.cut-type { display: inline-block; font-size: clamp(38px, 5vw, 56px); font-weight: 700; line-height: 1.05; transform: rotate(-1.5deg); margin-bottom: 56px; }
+  h2.cut-type.tilt-right { transform: rotate(1deg); }
+
+  /* Hero */
+  nav { display: flex; align-items: center; gap: 32px; padding: 44px 56px 0; font-size: 16px; }
+  .mark { display: flex; align-items: center; gap: 10px; margin-right: auto; font: 600 24px "Fredoka", system-ui; text-decoration: none; }
+  .mark svg { width: 26px; height: 26px; }
+  nav a:not(.mark) { color: var(--ink-soft); text-decoration: none; }
+  nav a:not(.mark):hover { color: var(--ink); }
+
+  .hero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 520px); gap: 40px; align-items: center; padding: 48px 56px 96px; }
+  h1 { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; font-size: clamp(40px, 10.5vw, 104px); font-weight: 700; line-height: 1; letter-spacing: -.01em; }
+  h1 span:nth-child(1) { transform: rotate(-3deg); }
+  h1 span:nth-child(2) { transform: rotate(1.5deg) translateX(.4em); }
+  h1 span:nth-child(3) { transform: rotate(-1deg) translateX(.1em); }
+  .lede { max-width: 30em; margin: 40px 0 32px; font-size: 20px; color: var(--ink-soft); }
+  .cta { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 22px; }
+  .tag { /* a brass collar tag, hole and all */
+    display: inline-flex; align-items: center; gap: 14px; padding: 16px 30px 16px 18px; border-radius: 16px 999px 999px 16px;
+    background: var(--tag); color: #1F2A36; font: 600 19px "Fredoka", system-ui; text-decoration: none; box-shadow: 0 3px 0 var(--tag-edge);
+  }
+  .tag::before { content: ""; width: 14px; height: 14px; border-radius: 50%; background: var(--liner); box-shadow: inset 0 2px 2px rgba(31, 42, 54, .35); }
+  .tag:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--tag-edge); }
+  .note { font-size: 15px; color: var(--ink-soft); }
+
+  .cluster { position: relative; aspect-ratio: 520 / 640; }
+  .pet { position: absolute; padding: 0; border: 0; background: none; color: inherit; cursor: pointer; font: 500 20px "Fredoka", system-ui; text-align: center; }
+  .pet span { display: block; margin-top: 12px; }
+  .pet .body { transform-origin: 50% 100%; animation: breathe 3.2s ease-in-out infinite; }
+  .mochi .body { animation-duration: 4s; }
+  .pet.hop .body { animation: hop .45s ease-out; }
+  .clover { left: 21%; top: 0; width: 58%; rotate: 4deg; }
+  .mochi { left: 0; top: 56%; width: 48%; rotate: -5deg; }
+  .drop {
+    position: absolute; left: 58%; top: 62%; width: 38%; aspect-ratio: 1; border: 3px dashed var(--cut); border-radius: 22px;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 16px; text-align: center; font-size: 15px; font-weight: 600;
+  }
+  .drop b { font: 600 30px/1 "Fredoka", system-ui; color: var(--cut); }
+  .float { position: absolute; pointer-events: none; font: 600 24px "Fredoka", system-ui; color: var(--blush); animation: float 1.4s ease-out both; }
+
+  @keyframes breathe { 50% { scale: 1 1.025; } }
+  @keyframes hop { 0%, 100% { scale: 1.08 .88; } 15% { scale: .96 1.06; } 50% { translate: 0 -34px; scale: .96 1.06; } 85% { translate: 0 0; scale: 1.08 .88; } }
+  @keyframes float { from { opacity: 0; } 15% { opacity: 1; } to { opacity: 0; transform: translate(14px, -70px) scale(1.4); } }
+
+  /* How it works: a real sequence, so numbered */
+  .steps, .scenes { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .steps { gap: 48px; counter-reset: step; }
+  .steps li { counter-increment: step; display: flex; flex-direction: column; gap: 20px; }
+  .frame { position: relative; height: 260px; border-radius: 18px; background: var(--scene); }
+  .steps .frame::before {
+    content: counter(step); position: absolute; left: -14px; top: -14px; z-index: 1; width: 52px; height: 52px; border-radius: 50%;
+    display: grid; place-items: center; background: var(--tag); color: #1F2A36; border: 4px solid var(--sticker); box-shadow: 0 4px 8px rgba(31, 42, 54, .2); font: 700 24px "Fredoka", system-ui;
+  }
+  .frame.center { display: grid; place-items: center; }
+  .frame .drop { position: static; width: 220px; height: 170px; aspect-ratio: auto; }
+  .scissor { padding: 16px; border: 2px dashed var(--ink); border-radius: 48% 52% 40% 44%; }
+  .scissor img { width: 190px; }
+  h3 { font-size: 26px; font-weight: 600; margin-bottom: 6px; }
+  li p { color: var(--ink-soft); }
+
+  /* What it gets up to: little looping scenes of the real behaviors */
+  .scenes { gap: 40px 48px; }
+  .scenes li { display: flex; flex-direction: column; gap: 16px; }
+  .frame.small { height: 200px; }
+  .frame.stage { overflow: hidden; }
+  .scenes h3 { font-size: 24px; margin-bottom: 4px; }
+  .scenes p { font-size: 16px; line-height: 1.5; }
+  .floor { position: absolute; left: 0; right: 0; bottom: 30px; border-top: 3px solid var(--ink); }
+  .actor { position: absolute; bottom: 33px; width: 130px; transform-origin: 50% 100%; }
+  .actor img { width: 100%; }
+
+  .walk .actor { left: 0; animation: stroll 9s linear infinite; }
+  .walk .actor img { scale: -1 1; animation: bob .5s ease-in-out infinite; }
+  @keyframes stroll { from { translate: -170px 0; } to { translate: 440px 0; } }
+  @keyframes bob { 50% { translate: 0 -3px; rotate: 3deg; } }
+
+  .peek .actor { right: -140px; width: 140px; animation: peek 7s ease-in-out infinite; }
+  @keyframes peek { 0%, 15% { translate: 0 0; } 35%, 70% { translate: -72px 0; } 85%, 100% { translate: 0 0; } }
+
+  .nap .actor { left: 50%; margin-left: -70px; width: 140px; scale: 1.04 .9; animation: snooze 5s ease-in-out infinite; }
+  @keyframes snooze { 50% { scale: 1.04 .93; } }
+  .z { position: absolute; left: 62%; top: 60px; font: 700 22px "Fredoka", system-ui; color: var(--sticker-ink); -webkit-text-stroke: 5px var(--sticker); paint-order: stroke fill; opacity: 0; animation: z 3s linear infinite; }
+  .z + .z { animation-delay: 1.5s; }
+  @keyframes z { 15% { opacity: 1; } to { opacity: 0; transform: translate(20px, -50px) scale(1.5); } }
+
+  .play .actor { left: 50%; margin-left: -65px; animation: playhop 2.4s ease-out infinite; }
+  @keyframes playhop { 0%, 60%, 100% { translate: 0 0; scale: 1; } 64% { scale: 1.08 .88; } 75% { translate: 0 -34px; scale: .96 1.06; } 86% { translate: 0 0; scale: 1.08 .88; } 90% { scale: 1; } }
+  .play .heart { position: absolute; left: 44%; top: 40px; font: 600 24px "Fredoka", system-ui; color: var(--blush); opacity: 0; animation: heart 2.4s ease-out infinite; }
+  .play .heart + .heart { left: 54%; top: 26px; font-size: 18px; animation-delay: .1s; }
+  @keyframes heart { 0%, 70% { opacity: 0; transform: none; } 78% { opacity: 1; } 100% { opacity: 0; transform: translate(10px, -36px) scale(1.4); } }
+
+  .through .window { position: absolute; left: 36px; top: 34px; width: 220px; height: 120px; border-radius: 10px; background: var(--sticker); box-shadow: 0 6px 16px rgba(31, 42, 54, .12); animation: clicked 4s ease-in-out infinite; }
+  .through .actor { left: auto; right: 36px; width: 110px; }
+  .cursor { position: absolute; left: 200px; top: 104px; width: 26px; animation: aim 4s ease-in-out infinite; }
+  @keyframes aim { 0%, 100% { translate: 160px 20px; } 40%, 70% { translate: 0 0; } 50% { scale: .85; } 55% { scale: 1; } }
+  @keyframes clicked { 0%, 48%, 100% { outline: 3px solid transparent; } 52%, 70% { outline: 3px solid var(--tag); } }
+
+  .keys { display: flex; align-items: center; justify-content: center; gap: 14px; }
+  kbd {
+    width: 64px; height: 64px; border-radius: 14px; display: grid; place-items: center; background: var(--sticker); color: #1F2A36;
+    box-shadow: 0 4px 0 var(--cut); font: 600 28px -apple-system, system-ui; animation: press 3s ease-in-out infinite;
+  }
+  kbd:nth-child(1) { rotate: -4deg; }
+  kbd:nth-child(2) { rotate: 2deg; animation-delay: .08s; }
+  kbd:nth-child(3) { rotate: -2deg; animation-delay: .16s; }
+  @keyframes press { 0%, 40%, 60%, 100% { translate: 0 0; box-shadow: 0 4px 0 var(--cut); } 45%, 55% { translate: 0 3px; box-shadow: 0 1px 0 var(--cut); } }
+
+  /* Install */
+  .install { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, .85fr); gap: 72px; align-items: center; padding-bottom: 136px; }
+  .install h2.cut-type { margin-bottom: 32px; transform: rotate(-1deg); }
+  .install ol { list-style: none; margin: 0 0 32px; padding: 0; counter-reset: step; display: flex; flex-direction: column; gap: 20px; font-size: 18px; }
+  .install ol li { counter-increment: step; display: flex; gap: 18px; align-items: flex-start; }
+  .install ol li::before {
+    content: counter(step); flex: none; width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center;
+    background: var(--tag); color: #1F2A36; border: 3px solid var(--sticker); font: 700 17px "Fredoka", system-ui;
+  }
+  .seal {
+    justify-self: center; width: min(380px, 100%); aspect-ratio: 1; border-radius: 50%; background: var(--sticker); color: #1F2A36;
+    box-shadow: 0 10px 24px rgba(31, 42, 54, .16); rotate: 6deg; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 12px; padding: 56px; text-align: center;
+  }
+  .seal svg { width: 40px; height: 40px; }
+  .seal h3 { font-size: 28px; line-height: 1.1; margin: 0; }
+  .seal p { font-size: 16px; color: #4A5866; }
+
+  footer { max-width: 1440px; margin: 0 auto; padding: 28px 72px 48px; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 24px; font-size: 15px; color: var(--ink-soft); }
+
+  @media (max-width: 1000px) {
+    .hero { grid-template-columns: minmax(0, 1fr); }
+    .cluster { max-width: 440px; width: 100%; justify-self: center; }
+    .steps, .scenes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .install { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 640px) {
+    body { font-size: 16px; }
+    .desk { padding: 16px 16px 0; }
+    nav { padding: 24px 20px 0; }
+    nav a:not(.mark) { display: none; }
+    .hero, .part { padding-left: 20px; padding-right: 20px; }
+    .part { padding-top: 64px; padding-bottom: 72px; }
+    .hero { padding-top: 32px; padding-bottom: 64px; }
+    .lede { font-size: 18px; margin-top: 32px; }
+    .perf { margin: 0 12px; }
+    .steps, .scenes { grid-template-columns: 1fr; }
+    .steps .frame::before { left: -8px; }
+    .drop { font-size: 13px; padding: 10px; }
+    .drop b { font-size: 24px; }
+    .sheet::after { width: 64px; height: 64px; }
+    .install { padding-bottom: 104px; }
+    footer { padding: 24px 24px 40px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation: none !important; }
+    .z, .play .heart { opacity: 1; }
+    .walk .actor { translate: 140px 0; }
+    .peek .actor { translate: -72px 0; }
+  }
+</style>
+</head>
+<body>
+
+<div class="desk">
+<div class="sheet">
+  <nav aria-label="Main">
+    <a class="mark" href="#top" id="top">
+      <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><ellipse cx="12" cy="16" rx="5" ry="4.2"/><ellipse cx="5" cy="10.5" rx="2.1" ry="2.7"/><ellipse cx="9.2" cy="6" rx="2.1" ry="2.8"/><ellipse cx="14.8" cy="6" rx="2.1" ry="2.8"/><ellipse cx="19" cy="10.5" rx="2.1" ry="2.7"/></svg>
+      Peekpaw
+    </a>
+    <a href="#how">How it works</a>
+    <a href="#install">Install</a>
+  </nav>
+
+  <header class="hero">
+    <div>
+      <h1 class="cut-type"><span>Your pet,</span> <span>stuck on your</span> <span>desktop.</span></h1>
+      <p class="lede">A photo of your pet becomes a die-cut sticker that walks, peeks and naps along the bottom of your Mac screen.</p>
+      <div class="cta">
+        <a class="tag" href="Peekpaw_0.1.0_aarch64.dmg" download>Download for Mac</a>
+        <span class="note">Free. macOS 14 or later, Apple Silicon.</span>
+      </div>
+    </div>
+    <div class="cluster" id="cluster">
+      <button class="pet clover" type="button" aria-label="Clover the rabbit. Click to make it hop.">
+        <img class="body sticker" src="rabbit.png" alt="" width="320" height="309">
+        <span>Clover</span>
+      </button>
+      <button class="pet mochi" type="button" aria-label="Mochi the cat. Click to make it hop.">
+        <img class="body sticker" src="cat.png" alt="" width="320" height="271">
+        <span>Mochi</span>
+      </button>
+      <div class="drop" aria-hidden="true"><b>+</b>Drop a photo of your pet here.</div>
+    </div>
+  </header>
+
+  <hr class="perf">
+
+  <section class="part" id="how" aria-labelledby="how-title">
+    <h2 class="cut-type" id="how-title">From photo to pet</h2>
+    <ol class="steps">
+      <li>
+        <div class="frame center"><div class="drop"><b>+</b>Drop a photo of your pet here.</div></div>
+        <div><h3>Drop in a photo</h3><p>Any photo where your pet is clearly in view. Dogs, cats, rabbits, birds, even a hamster.</p></div>
+      </li>
+      <li>
+        <div class="frame center"><div class="scissor"><img class="sticker thin" src="cat.png" alt="Mochi the cat, cut out of its photo along a dashed line" width="320" height="271"></div></div>
+        <div><h3>It's cut out as a sticker</h3><p>Apple Vision checks there's an animal in the photo and cuts it out, right on your Mac.</p></div>
+      </li>
+      <li>
+        <div class="frame stage walk"><div class="floor"></div><div class="actor" style="width: 170px"><img class="sticker thin" src="cat.png" alt="Mochi walking along the bottom of the screen" width="320" height="271"></div></div>
+        <div><h3>It moves in</h3><p>Your pet walks onto the bottom of your screen and gets on with its day.</p></div>
+      </li>
+    </ol>
+  </section>
+
+  <hr class="perf">
+
+  <section class="part" aria-labelledby="does-title">
+    <h2 class="cut-type tilt-right" id="does-title">What it gets up to</h2>
+    <ul class="scenes">
+      <li>
+        <div class="frame small stage walk" aria-hidden="true"><div class="floor"></div><div class="actor"><img class="sticker thin" src="rabbit.png" alt="" width="320" height="309"></div></div>
+        <div><h3>Walks</h3><p>Strolls along the bottom of your screen, stops to sit, turns around.</p></div>
+      </li>
+      <li>
+        <div class="frame small stage peek" aria-hidden="true"><div class="floor"></div><div class="actor"><img class="sticker thin" src="rabbit.png" alt="" width="320" height="309"></div></div>
+        <div><h3>Peeks</h3><p>Slips off the edge of the screen now and then, and peeks back in.</p></div>
+      </li>
+      <li>
+        <div class="frame small stage nap" aria-hidden="true"><div class="floor"></div><div class="actor"><img class="sticker thin" src="rabbit.png" alt="" width="320" height="309"></div><span class="z">z</span><span class="z">z</span></div>
+        <div><h3>Naps</h3><p>Falls asleep when you're away from the keyboard, and stretches when you're back.</p></div>
+      </li>
+      <li>
+        <div class="frame small stage play" aria-hidden="true"><div class="floor"></div><div class="actor"><img class="sticker thin" src="rabbit.png" alt="" width="320" height="309"></div><span class="heart">♥</span><span class="heart">♥</span></div>
+        <div><h3>Plays</h3><p>Click it and it hops. Pick it up and drop it, and it bounces.</p></div>
+      </li>
+      <li>
+        <div class="frame small stage through" aria-hidden="true">
+          <div class="window"></div><div class="floor"></div>
+          <div class="actor"><img class="sticker thin" src="rabbit.png" alt="" width="320" height="309"></div>
+          <svg class="cursor" viewBox="0 0 13 17"><path d="M1 1v13l3.3-3 2.2 5 2-.9-2.1-4.9H11z" fill="#1F2A36" stroke="#fff" stroke-width="1.2" stroke-linejoin="round"/></svg>
+        </div>
+        <div><h3>Stays out of your way</h3><p>Clicks go straight through to your apps, except on the pet. Works in full-screen apps too.</p></div>
+      </li>
+      <li>
+        <div class="frame small keys" aria-hidden="true"><kbd>⌥</kbd><kbd>⌘</kbd><kbd>P</kbd></div>
+        <div><h3>Hides in a keystroke</h3><p>Press ⌥⌘P before a screen share, and again to bring your pet back.</p></div>
+      </li>
+    </ul>
+  </section>
+
+  <hr class="perf">
+
+  <section class="part install" id="install" aria-labelledby="install-title">
+    <div>
+      <h2 class="cut-type" id="install-title">Install</h2>
+      <ol>
+        <li>Open the downloaded .dmg and drag Peekpaw into Applications.</li>
+        <li>The first time, right-click Peekpaw and choose Open. The app isn't notarized yet, so macOS asks once.</li>
+        <li>Settings opens on its own. Drop in a photo of your pet.</li>
+      </ol>
+      <p class="note">Peekpaw lives in the menu bar under a paw icon, not in the Dock. Right-click your pet for its menu.</p>
+    </div>
+    <div class="seal">
+      <svg viewBox="0 0 24 24" fill="#F2B33D" aria-hidden="true"><ellipse cx="12" cy="16" rx="5" ry="4.2"/><ellipse cx="5" cy="10.5" rx="2.1" ry="2.7"/><ellipse cx="9.2" cy="6" rx="2.1" ry="2.8"/><ellipse cx="14.8" cy="6" rx="2.1" ry="2.8"/><ellipse cx="19" cy="10.5" rx="2.1" ry="2.7"/></svg>
+      <h3>Your photos stay on your Mac</h3>
+      <p>Cut out on your Mac by Apple Vision. No upload, no account, and under 2% CPU at rest.</p>
+    </div>
+  </section>
+</div>
+</div>
+
+<footer>
+  <span>Peekpaw 0.1.0</span>
+  <span>Built with Tauri, Rust and Apple Vision.</span>
+</footer>
+
+<script>
+  // Click a hero sticker: it hops and hearts float up, like the pet on your screen.
+  const cluster = document.getElementById("cluster");
+  const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  for (const pet of cluster.querySelectorAll(".pet")) {
+    pet.addEventListener("click", () => {
+      const box = cluster.getBoundingClientRect(), r = pet.getBoundingClientRect();
+      for (let i = 0; i < 3; i++) {
+        const h = document.createElement("span");
+        h.className = "float";
+        h.textContent = "♥";
+        h.style.left = `${r.left - box.left + r.width * (0.35 + i * 0.12)}px`;
+        h.style.top = `${r.top - box.top + r.height * 0.1}px`;
+        h.style.animationDelay = `${i * 0.12}s`;
+        setTimeout(() => h.remove(), 1800);
+        cluster.append(h);
+      }
+      if (still) return;
+      pet.classList.remove("hop");
+      void pet.offsetWidth; // restart the hop
+      pet.classList.add("hop");
+    });
+    pet.addEventListener("animationend", (e) => e.animationName === "hop" && pet.classList.remove("hop"));
+  }
+</script>
+</body>
+</html>
